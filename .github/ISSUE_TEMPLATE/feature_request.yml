@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest an idea or improvement for moth
+description: Suggest an idea or improvement for oki
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
@@ -7,7 +7,7 @@ body:
     id: problem
     attributes:
       label: Problem or motivation
-      description: What are you trying to do that moth can't do well today?
+      description: What are you trying to do that oki can't do well today?
     validations:
       required: true
   - type: textarea

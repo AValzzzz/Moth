@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-moth is in early development. Only the latest commit on `main` and the latest
+oki is in early development. Only the latest commit on `main` and the latest
 tagged release receive security fixes.
 
 | Version        | Supported          |

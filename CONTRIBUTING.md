@@ -1,6 +1,6 @@
-# Contributing to moth
+# Contributing to oki
 
-Thanks for your interest in contributing to **moth**, a small terminal text
+Thanks for your interest in contributing to **oki**, a small terminal text
 editor written in C, inspired by `nano`, `vim` and `vscode`! Every bit of help is welcome: bug
 reports, feature ideas, documentation, and code.
 
@@ -31,14 +31,14 @@ discuss the approach before you spend time on it.
 git clone https://github.com/AValzzzz/moth.git
 cd moth
 make
-./moth
+./oki
 ```
 
 Useful targets:
 
 | Command      | Description                          |
 | ------------ | ------------------------------------ |
-| `make`       | Build the `moth` binary              |
+| `make`       | Build the `oki` binary              |
 | `make clean` | Remove object files                  |
 | `make re`    | Full rebuild                         |
 

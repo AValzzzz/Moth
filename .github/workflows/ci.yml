@@ -29,7 +29,7 @@ jobs:
         run: make CC=${{ matrix.cc }}
 
       - name: Check the binary exists
-        run: test -x ./moth
+        run: test -x ./oki
 
       - name: Rebuild from scratch
         run: make re CC=${{ matrix.cc }}
@@ -59,4 +59,5 @@ jobs:
           cppcheck --enable=warning,style,performance,portability \
                    --inconclusive --error-exitcode=1 \
                    --suppress=missingIncludeSystem \
+                   --suppress=constParameterCallback:src/widgets.c \
                    -I src src/

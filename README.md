@@ -1,4 +1,4 @@
-# moth
+# oki
 
 A lightweight nano-inspired terminal text editor written in C, with a few extra improvements.
 
@@ -35,14 +35,14 @@ make
 
 | Command      | Description              |
 | ------------ | ------------------------ |
-| `make`       | Build the `moth` binary  |
+| `make`       | Build the `oki` binary  |
 | `make clean` | Remove object files      |
 | `make re`    | Full rebuild             |
 
 ## Usage
 
 ```sh
-./moth [file]
+./oki [file]
 ```
 
 ## Project layout
