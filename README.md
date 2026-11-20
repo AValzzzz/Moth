@@ -55,15 +55,8 @@ make
 └── .github/    # CI, issue and pull request templates
 ```
 
-## Contributing
-
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our
-[Code of Conduct](CODE_OF_CONDUCT.md) before opening an issue or a pull request.
-
-To report a security vulnerability, see [SECURITY.md](SECURITY.md).
-
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+Licensed under the [Apache License 2.0](LICENSE).
 
 Copyright 2026 AValzzzz
