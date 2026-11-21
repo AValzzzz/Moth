@@ -119,6 +119,108 @@ int utf8_start(int c, int *cp)
     return n == 0 && c >= 0x80 ? -1 : n;
 }
 
+int skip_blanks(const char *s, int i, int len)
+{
+    while(i < len && is_blank(s[i]))
+        i++;
+    return i;
+}
+
+int line_end(const char *s, int i, int len)
+{
+    while(i < len && s[i] != '\n')
+        i++;
+    return i;
+}
+
+int same(const char *a, const char *b, int n)
+{
+    for(int i = 0; i < n; i++) {
+        if(a[i] != b[i])
+            return 0;
+    }
+    return 1;
+}
+
+int at(const char *s, int len, int i, const char *t)
+{
+    int n = strlen(t);
+    return n > 0 && i + n <= len && same(s + i, t, n);
+}
+
+int word_at(const char *s, int len, const char *w)
+{
+    int n = strlen(w);
+    return at(s, len, 0, w) && (len == n || !is_word(s[n]));
+}
+
+int starts_with(const char *s, const char *prefix)
+{
+    int n = strlen(prefix);
+    return (int)strlen(s) >= n && same(s, prefix, n);
+}
+
+int has_char(const char *set, int c)
+{
+    for(int i = 0; c != 0 && set[i] != 0; i++) {
+        if(set[i] == c)
+            return 1;
+    }
+    return 0;
+}
+
+int last_index(const char *s, int c)
+{
+    int r = -1;
+    for(int i = 0; s[i] != 0; i++) {
+        if(s[i] == c)
+            r = i;
+    }
+    return r;
+}
+
+int find_icase(const char *s, const char *q, int n)
+{
+    for(int i = 0; i + n <= (int)strlen(s); i++) {
+        int k = 0;
+        while(k < n && lower(s[i + k]) == lower(q[k]))
+            k++;
+        if(k == n)
+            return i;
+    }
+    return -1;
+}
+
+const char *base_name(const char *path) { return path + last_index(path, '/') + 1; }
+
+int in_list(const char *list, const char *s, int n)
+{
+    while(list != NULL && *list != 0) {
+        int len = 0;
+        while(*list == ' ')
+            list++;
+        while(list[len] != 0 && list[len] != ' ')
+            len++;
+        if(len == n && n > 0 && same(list, s, n))
+            return 1;
+        list += len;
+    }
+    return 0;
+}
+
+char *next_rec(char *s, int len, int *i)
+{
+    char *r = s + *i;
+    if(*i >= len)
+        return NULL;
+    while(*i < len && s[*i] != 0)
+        (*i)++;
+    if(*i == len)
+        return NULL;
+    (*i)++;
+    return r;
+}
+
 int write_all(int fd, const char *s, int n)
 {
     for(int off = 0; off < n; ) {
@@ -128,4 +230,17 @@ int write_all(int fd, const char *s, int n)
         off += w;
     }
     return 0;
+}
+
+int xdg_path(char *buf, int size, const char *env, const char *fallback, const char *suffix)
+{
+    const char *base = getenv(env), *home = getenv("HOME");
+    int n;
+    if(base != NULL && base[0] != 0)
+        n = snprintf(buf, size, "%s/%s", base, suffix);
+    else if(home != NULL)
+        n = snprintf(buf, size, "%s/%s/%s", home, fallback, suffix);
+    else
+        return -1;
+    return n < 0 || n >= size ? -1 : 0;
 }
