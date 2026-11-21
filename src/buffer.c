@@ -1,12 +1,37 @@
 #include <string.h>
 #include "buffer.h"
 
+struct op {
+    int insert, row, col;
+    char *text;
+    int len;
+};
+
+struct history {
+    struct op *a;
+    int len, cap;
+};
+
 struct buffer {
     struct fbuf *lines;
     int nlines, cap;
     enum eol eol;
     int modified, readonly;
+    struct history undo, redo;
+    int limit;
 };
+
+static void hist_push(struct history *h, const struct op *o)
+{
+    h->a = grow(h->a, &h->cap, h->len + 1, sizeof(struct op));
+    h->a[h->len++] = *o;
+}
+
+static void hist_clear(struct history *h)
+{
+    while(h->len > 0)
+        free(h->a[--h->len].text);
+}
 
 static void split(struct buffer *b, int row, int col)
 {
@@ -53,12 +78,80 @@ static void raw_insert(struct buffer *b, struct pos p, const char *s, int n)
     }
 }
 
+static struct pos end_of(const struct op *o)
+{
+    struct pos e = {o->row, o->col};
+    for(int i = 0; i < o->len; i++) {
+        if(o->text[i] == '\n') {
+            e.row++;
+            e.col = 0;
+        } else {
+            e.col++;
+        }
+    }
+    return e;
+}
+
+static void apply(struct buffer *b, const struct op *o, int forward, struct pos *cursor)
+{
+    struct pos a = {o->row, o->col}, e = end_of(o);
+    if(o->insert == forward) {
+        *cursor = e;
+        raw_insert(b, a, o->text, o->len);
+    } else {
+        *cursor = a;
+        raw_delete(b, a, e);
+    }
+}
+
+static int joinable(const struct op *l, const struct op *o)
+{
+    struct pos e = end_of(l), f = end_of(o);
+    return l->insert && o->insert && e.row == l->row && f.row == o->row && e.row == o->row && e.col == o->col;
+}
+
+static void edit(struct buffer *b, int insert, struct pos p, char *text, int len)
+{
+    struct op o = {insert, p.row, p.col, text, len};
+    struct op *last = b->undo.len > 0 ? &b->undo.a[b->undo.len - 1] : NULL;
+    struct pos cursor;
+    hist_clear(&b->redo);
+    apply(b, &o, 1, &cursor);
+    if(last != NULL && joinable(last, &o)) {
+        last->text = xrealloc(last->text, last->len + len);
+        memcpy(last->text + last->len, text, len);
+        last->len += len;
+        free(text);
+    } else {
+        hist_push(&b->undo, &o);
+        if(b->undo.len > b->limit) {
+            free(b->undo.a[0].text);
+            memmove(b->undo.a, b->undo.a + 1, --b->undo.len * sizeof(struct op));
+        }
+    }
+    b->modified = 1;
+}
+
+static int replay(struct buffer *b, struct history *from, struct history *to, int forward, struct pos *cursor)
+{
+    const struct op *o;
+    if(from->len == 0)
+        return 0;
+    o = &from->a[from->len - 1];
+    hist_push(to, o);
+    apply(b, o, forward, cursor);
+    from->len--;
+    b->modified = 1;
+    return 1;
+}
+
 struct buffer *buffer_create(void)
 {
     struct buffer *b = xcalloc(1, sizeof(struct buffer));
     b->lines = grow(NULL, &b->cap, 1, sizeof(struct fbuf));
     memset(b->lines, 0, sizeof(struct fbuf));
     b->nlines = 1;
+    b->limit = 10000;
     return b;
 }
 
@@ -67,6 +160,9 @@ void buffer_destroy(struct buffer *b)
     for(int i = 0; i < b->nlines; i++)
         free(b->lines[i].data);
     free(b->lines);
+    buffer_mark_clean(b);
+    free(b->undo.a);
+    free(b->redo.a);
     free(b);
 }
 
@@ -77,6 +173,15 @@ enum eol buffer_eol(const struct buffer *b) { return b->eol; }
 void buffer_set_eol(struct buffer *b, enum eol eol) { b->eol = eol; b->modified = 1; }
 int buffer_readonly(const struct buffer *b) { return b->readonly; }
 void buffer_set_readonly(struct buffer *b, int readonly) { b->readonly = readonly; }
+void buffer_set_limit(struct buffer *b, int limit) { b->limit = limit; }
+
+void buffer_mark_clean(struct buffer *b)
+{
+    hist_clear(&b->undo);
+    hist_clear(&b->redo);
+    b->modified = 0;
+}
+
 const char *buffer_line(const struct buffer *b, int row, int *len)
 {
     *len = b->lines[row].len;
@@ -96,18 +201,17 @@ void buffer_text(const struct buffer *b, struct pos a, struct pos z, struct fbuf
 
 void buffer_insert(struct buffer *b, struct pos p, const char *s, int n)
 {
-    if(b->readonly || n <= 0)
-        return;
-    raw_insert(b, p, s, n);
-    b->modified = 1;
+    if(!b->readonly && n > 0)
+        edit(b, 1, p, memcpy(xrealloc(NULL, n), s, n), n);
 }
 
 void buffer_delete(struct buffer *b, struct pos a, struct pos z)
 {
+    struct fbuf t = {NULL, 0, 0};
     if(b->readonly || (a.row == z.row && a.col == z.col))
         return;
-    raw_delete(b, a, z);
-    b->modified = 1;
+    buffer_text(b, a, z, &t);
+    edit(b, 0, a, t.data, t.len);
 }
 
 void buffer_backspace(struct buffer *b, struct pos *p)
@@ -154,4 +258,14 @@ void buffer_delete_line(struct buffer *b, int row)
         }
     }
     buffer_delete(b, a, z);
+}
+
+int buffer_undo(struct buffer *b, struct pos *cursor)
+{
+    return replay(b, &b->undo, &b->redo, 0, cursor);
+}
+
+int buffer_redo(struct buffer *b, struct pos *cursor)
+{
+    return replay(b, &b->redo, &b->undo, 1, cursor);
 }

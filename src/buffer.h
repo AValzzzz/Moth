@@ -21,11 +21,16 @@ enum eol buffer_eol(const struct buffer *b);
 void buffer_set_eol(struct buffer *b, enum eol eol);
 int buffer_readonly(const struct buffer *b);
 void buffer_set_readonly(struct buffer *b, int readonly);
+void buffer_set_limit(struct buffer *b, int limit);
+void buffer_mark_clean(struct buffer *b);
 
 void buffer_insert(struct buffer *b, struct pos p, const char *s, int n);
 void buffer_delete(struct buffer *b, struct pos a, struct pos z);
 void buffer_backspace(struct buffer *b, struct pos *p);
 void buffer_delete_char(struct buffer *b, struct pos p);
 void buffer_delete_line(struct buffer *b, int row);
+
+int buffer_undo(struct buffer *b, struct pos *cursor);
+int buffer_redo(struct buffer *b, struct pos *cursor);
 
 #endif
