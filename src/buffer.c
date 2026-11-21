@@ -4,7 +4,7 @@
 struct op {
     int insert, row, col;
     char *text;
-    int len;
+    int len, group;
 };
 
 struct history {
@@ -18,7 +18,7 @@ struct buffer {
     enum eol eol;
     int modified, readonly;
     struct history undo, redo;
-    int limit;
+    int group, depth, limit;
 };
 
 static void hist_push(struct history *h, const struct op *o)
@@ -107,12 +107,13 @@ static void apply(struct buffer *b, const struct op *o, int forward, struct pos 
 static int joinable(const struct op *l, const struct op *o)
 {
     struct pos e = end_of(l), f = end_of(o);
-    return l->insert && o->insert && e.row == l->row && f.row == o->row && e.row == o->row && e.col == o->col;
+    return l->insert && o->insert && l->group == 0 && o->group == 0
+        && e.row == l->row && f.row == o->row && e.row == o->row && e.col == o->col;
 }
 
 static void edit(struct buffer *b, int insert, struct pos p, char *text, int len)
 {
-    struct op o = {insert, p.row, p.col, text, len};
+    struct op o = {insert, p.row, p.col, text, len, b->depth > 0 ? b->group : 0};
     struct op *last = b->undo.len > 0 ? &b->undo.a[b->undo.len - 1] : NULL;
     struct pos cursor;
     hist_clear(&b->redo);
@@ -134,13 +135,16 @@ static void edit(struct buffer *b, int insert, struct pos p, char *text, int len
 
 static int replay(struct buffer *b, struct history *from, struct history *to, int forward, struct pos *cursor)
 {
-    const struct op *o;
+    int g;
     if(from->len == 0)
         return 0;
-    o = &from->a[from->len - 1];
-    hist_push(to, o);
-    apply(b, o, forward, cursor);
-    from->len--;
+    g = from->a[from->len - 1].group;
+    do {
+        const struct op *o = &from->a[from->len - 1];
+        hist_push(to, o);
+        apply(b, o, forward, cursor);
+        from->len--;
+    } while(g != 0 && from->len > 0 && from->a[from->len - 1].group == g);
     b->modified = 1;
     return 1;
 }
@@ -258,6 +262,32 @@ void buffer_delete_line(struct buffer *b, int row)
         }
     }
     buffer_delete(b, a, z);
+}
+
+void buffer_group_begin(struct buffer *b)
+{
+    if(b->depth++ == 0)
+        b->group++;
+}
+
+void buffer_group_end(struct buffer *b)
+{
+    if(b->depth > 0)
+        b->depth--;
+}
+
+void buffer_replace(struct buffer *b, struct pos a, struct pos z, const char *s, int n)
+{
+    buffer_group_begin(b);
+    buffer_delete(b, a, z);
+    buffer_insert(b, a, s, n);
+    buffer_group_end(b);
+}
+
+void buffer_replace_all(struct buffer *b, const char *s, int n)
+{
+    struct pos a = {0, 0}, z = {b->nlines - 1, b->lines[b->nlines - 1].len};
+    buffer_replace(b, a, z, s, n);
 }
 
 int buffer_undo(struct buffer *b, struct pos *cursor)

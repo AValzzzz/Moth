@@ -29,7 +29,11 @@ void buffer_delete(struct buffer *b, struct pos a, struct pos z);
 void buffer_backspace(struct buffer *b, struct pos *p);
 void buffer_delete_char(struct buffer *b, struct pos p);
 void buffer_delete_line(struct buffer *b, int row);
+void buffer_replace(struct buffer *b, struct pos a, struct pos z, const char *s, int n);
+void buffer_replace_all(struct buffer *b, const char *s, int n);
 
+void buffer_group_begin(struct buffer *b);
+void buffer_group_end(struct buffer *b);
 int buffer_undo(struct buffer *b, struct pos *cursor);
 int buffer_redo(struct buffer *b, struct pos *cursor);
 
