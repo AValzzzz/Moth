@@ -3,6 +3,8 @@
 #include <unistd.h>
 #include "project.h"
 
+enum { MAX_FILE_SIZE = 1048576 };
+
 static int ignored(const struct project *p, const char *name)
 {
     const char *t = p->ignore;
@@ -22,6 +24,25 @@ static int ignored(const struct project *p, const char *name)
         t += n;
     }
     return 0;
+}
+
+static int ignored_path(const struct project *p, const char *rel)
+{
+    char name[256];
+    int n = 0;
+    for(const char *s = rel; ; s++) {
+        if(*s != '/' && *s != 0) {
+            if(n < 255)
+                name[n++] = *s;
+            continue;
+        }
+        name[n] = 0;
+        if(ignored(p, name))
+            return 1;
+        if(*s == 0)
+            return 0;
+        n = 0;
+    }
 }
 
 static struct node *node_new(char *path, int is_dir)
@@ -77,6 +98,54 @@ int node_load(const struct project *p, struct node *n)
     return ok ? 0 : -1;
 }
 
+void project_invalidate(struct project *p)
+{
+    fbuf_free(&p->blob);
+    free(p->files);
+    free(p->sizes);
+    p->files = NULL;
+    p->sizes = NULL;
+    p->nfiles = 0;
+}
+
+char **project_files(struct project *p, int *n)
+{
+    if(p->files == NULL) {
+        char *a[] = {"find", p->root, "-type", "f", "-printf", "%s %p\\0", NULL}, *end;
+        const char *rec;
+        int st = proc_run(a, NULL, &p->blob), i = 0, fcap = 0, scap = 0;
+        if(st < 0 || st == 127) {
+            project_invalidate(p);
+            return NULL;
+        }
+        p->files = grow(NULL, &fcap, 1, sizeof(char *));
+        while((rec = next_rec(p->blob.data, p->blob.len, &i)) != NULL) {
+            long size = strtol(rec, &end, 10);
+            if(*end != ' ' || ignored_path(p, end + 1 + strlen(p->root) + 1))
+                continue;
+            p->files = grow(p->files, &fcap, p->nfiles + 1, sizeof(char *));
+            p->sizes = grow(p->sizes, &scap, p->nfiles + 1, sizeof(long));
+            p->sizes[p->nfiles] = size;
+            p->files[p->nfiles++] = end + 1;
+        }
+    }
+    *n = p->nfiles;
+    return p->files;
+}
+
+int project_walk(struct project *p, int (*visit)(const char *path, void *ctx), void *ctx)
+{
+    int n;
+    char **files = project_files(p, &n);
+    if(files == NULL)
+        return -1;
+    for(int i = 0; i < n; i++) {
+        if(p->sizes[i] <= MAX_FILE_SIZE && visit(files[i], ctx))
+            break;
+    }
+    return 0;
+}
+
 struct project *project_open(const char *dir)
 {
     char cwd[4096];
@@ -92,6 +161,7 @@ struct project *project_open(const char *dir)
 void project_close(struct project *p)
 {
     node_free(p->tree);
+    project_invalidate(p);
     free(p->root);
     free(p);
 }
