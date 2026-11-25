@@ -52,3 +52,47 @@ int term_size(int *rows, int *cols)
     *cols = ws.ws_col;
     return 0;
 }
+
+void term_flush(struct fbuf *f)
+{
+    if(fbuf_flush(f, STDOUT_FILENO) < 0)
+        die("write failed");
+}
+
+void term_hide_cursor(struct fbuf *f) { fbuf_puts(f, "\x1b[?25l"); }
+void term_show_cursor(struct fbuf *f) { fbuf_puts(f, "\x1b[?25h"); }
+void term_clear_line(struct fbuf *f) { fbuf_puts(f, "\x1b[K"); }
+
+void term_move(struct fbuf *f, int row, int col)
+{
+    char s[32];
+    int n = snprintf(s, sizeof(s), "\x1b[%d;%dH", row + 1, col + 1);
+    fbuf_put(f, s, n);
+}
+
+void term_sgr(struct fbuf *f, const char *params)
+{
+    fbuf_puts(f, "\x1b[");
+    fbuf_puts(f, params);
+    fbuf_puts(f, "m");
+}
+
+void term_copy(struct fbuf *f, const char *s, int n)
+{
+    static const char tab[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    fbuf_puts(f, "\x1b]52;c;");
+    for(int i = 0; i < n; i += 3) {
+        unsigned int v = (unsigned char)s[i] << 16;
+        char q[4];
+        if(i + 1 < n)
+            v |= (unsigned char)s[i + 1] << 8;
+        if(i + 2 < n)
+            v |= (unsigned char)s[i + 2];
+        q[0] = tab[v >> 18];
+        q[1] = tab[(v >> 12) & 63];
+        q[2] = i + 1 < n ? tab[(v >> 6) & 63] : '=';
+        q[3] = i + 2 < n ? tab[v & 63] : '=';
+        fbuf_put(f, q, 4);
+    }
+    fbuf_puts(f, "\x1b\\");
+}
