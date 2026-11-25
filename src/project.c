@@ -146,6 +146,68 @@ int project_walk(struct project *p, int (*visit)(const char *path, void *ctx), v
     return 0;
 }
 
+static int depth(const char *s)
+{
+    int d = 0;
+    for(; *s != 0; s++)
+        d += *s == '/';
+    return d;
+}
+
+static int by_depth(const void *a, const void *b)
+{
+    const char *x = *(char *const *)a, *y = *(char *const *)b;
+    return depth(x) != depth(y) ? depth(x) - depth(y) : strcmp(x, y);
+}
+
+void project_sort(char **paths, int n) { qsort(paths, n, sizeof(char *), by_depth); }
+
+void dirlist_free(struct dirlist *d)
+{
+    free(d->base);
+    free(d->buf);
+    free(d->paths);
+    memset(d, 0, sizeof(struct dirlist));
+}
+
+int dirlist_has(const struct dirlist *d, const char *base, int blen)
+{
+    return d->base != NULL && (int)strlen(d->base) == blen && same(d->base, base, blen);
+}
+
+int dirlist_load(struct dirlist *d, const char *base, int blen)
+{
+    char *a[] = {"find", NULL, "-mindepth", "1", "-type", "d", "-printf", "%P\\0", NULL};
+    struct fbuf out = {NULL, 0, 0}, buf = {NULL, 0, 0};
+    const char *rec;
+    int st, self, i = 0, cap = 0;
+    dirlist_free(d);
+    d->base = str_ndup(base, blen);
+    a[1] = blen == 0 ? str_dup(".") : has_char("-!(),", base[0]) ? path_join(".", d->base) : str_dup(d->base);
+    st = proc_run(a, NULL, &out);
+    self = blen > 0 && fs_test("-d", a[1]);
+    free(a[1]);
+    if(st < 0 || st == 127) {
+        free(out.data);
+        dirlist_free(d);
+        return -1;
+    }
+    if(self)
+        fbuf_put(&buf, d->base, blen + 1);
+    while((rec = next_rec(out.data, out.len, &i)) != NULL) {
+        fbuf_put(&buf, d->base, blen);
+        fbuf_put(&buf, rec, strlen(rec) + 1);
+    }
+    free(out.data);
+    d->buf = buf.data;
+    for(i = 0; i < buf.len; i += strlen(buf.data + i) + 1) {
+        d->paths = grow(d->paths, &cap, d->n + 1, sizeof(char *));
+        d->paths[d->n++] = buf.data + i;
+    }
+    project_sort(d->paths + self, d->n - self);
+    return 0;
+}
+
 struct project *project_open(const char *dir)
 {
     char cwd[4096];
