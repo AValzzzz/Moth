@@ -3,12 +3,6 @@
 #include <unistd.h>
 #include "util.h"
 
-void die(const char *msg)
-{
-    fprintf(stderr, "oki: %s\n", msg);
-    abort();
-}
-
 void *xrealloc(void *p, size_t n)
 {
     p = realloc(p, n);
