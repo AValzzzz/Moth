@@ -53,6 +53,101 @@ int term_size(int *rows, int *cols)
     return 0;
 }
 
+static int getb(void)
+{
+    unsigned char c;
+    return read(STDIN_FILENO, &c, 1) == 1 ? c : -1;
+}
+
+static struct key plain(int c)
+{
+    struct key k = {KEY_NONE, 0};
+    int n, cp;
+    if(c == 13) {
+        k.code = KEY_ENTER;
+    } else if(c == 9) {
+        k.code = KEY_TAB;
+    } else if(c == 127 || c == 8) {
+        k.code = KEY_BACKSPACE;
+    } else if(c < 32) {
+        k.code = c + (c >= 1 && c <= 26 ? 96 : 64);
+        k.mods = MOD_CTRL;
+    } else if((n = utf8_start(c, &cp)) >= 0) {
+        for(int i = 0; i < n && cp >= 0; i++) {
+            int d = getb();
+            cp = d < 0 || !is_cont(d) ? -1 : cp << 6 | (d & 0x3F);
+        }
+        if(cp >= 0)
+            k.code = cp;
+    }
+    return k;
+}
+
+static int arrow(int f)
+{
+    switch(f) {
+    case 'A': return KEY_UP;
+    case 'B': return KEY_DOWN;
+    case 'C': return KEY_RIGHT;
+    case 'D': return KEY_LEFT;
+    case 'H': return KEY_HOME;
+    case 'F': return KEY_END;
+    default: return KEY_NONE;
+    }
+}
+
+static struct key csi(void)
+{
+    struct key k = {KEY_NONE, 0};
+    int p[3] = {0, 0, 0}, idx = 0, c;
+    while((c = getb()) >= 0x20 && c <= 0x3F) {
+        if(c == ';')
+            idx++;
+        else if(c >= '0' && c <= '9' && idx < 3)
+            p[idx] = p[idx] * 10 + c - '0';
+    }
+    if(c < 0)
+        return k;
+    if(p[1] > 1)
+        k.mods = (p[1] - 1) & 7;
+    if(c == '~') {
+        switch(p[0]) {
+        case 1: case 7: k.code = KEY_HOME; break;
+        case 2: k.code = KEY_INSERT; break;
+        case 3: k.code = KEY_DELETE; break;
+        case 4: case 8: k.code = KEY_END; break;
+        case 5: k.code = KEY_PGUP; break;
+        case 6: k.code = KEY_PGDN; break;
+        }
+    } else {
+        k.code = arrow(c);
+    }
+    return k;
+}
+
+struct key term_read_key(void)
+{
+    struct key k = {KEY_NONE, 0};
+    int c = getb();
+    if(c < 0)
+        return k;
+    if(c != 27)
+        return plain(c);
+    c = getb();
+    if(c == '[')
+        return csi();
+    if(c == 'O') {
+        k.code = arrow(getb());
+    } else if(c < 0 || c == 27) {
+        k.code = KEY_ESC;
+        k.mods = c == 27 ? MOD_ALT : 0;
+    } else {
+        k = plain(c);
+        k.mods |= MOD_ALT;
+    }
+    return k;
+}
+
 void term_flush(struct fbuf *f)
 {
     if(fbuf_flush(f, STDOUT_FILENO) < 0)
