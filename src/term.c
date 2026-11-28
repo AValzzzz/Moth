@@ -7,8 +7,8 @@
 static struct termios orig;
 static int raw_on;
 
-static const char modes_on[] = "\x1b[?1049h";
-static const char modes_off[] = "\x1b[?1049l\x1b[?25h\x1b[0m";
+static const char modes_on[] = "\x1b[?1049h\x1b[?2004h";
+static const char modes_off[] = "\x1b[?2004l\x1b[?1049l\x1b[?25h\x1b[0m";
 
 int term_enable_raw(void)
 {
@@ -96,7 +96,22 @@ static int arrow(int f)
     }
 }
 
-static struct key csi(void)
+static struct key read_paste(struct fbuf *paste)
+{
+    struct key k = {KEY_PASTE, 0};
+    int m = 0, c;
+    paste->len = 0;
+    while(m < 6 && (c = getb()) >= 0) {
+        char ch = c;
+        fbuf_put(paste, &ch, 1);
+        m = c == "\x1b[201~"[m] ? m + 1 : c == 27;
+    }
+    if(m == 6)
+        paste->len -= 6;
+    return k;
+}
+
+static struct key csi(struct fbuf *paste)
 {
     struct key k = {KEY_NONE, 0};
     int p[3] = {0, 0, 0}, idx = 0, c;
@@ -118,6 +133,7 @@ static struct key csi(void)
         case 4: case 8: k.code = KEY_END; break;
         case 5: k.code = KEY_PGUP; break;
         case 6: k.code = KEY_PGDN; break;
+        case 200: return read_paste(paste);
         }
     } else {
         k.code = arrow(c);
@@ -125,7 +141,7 @@ static struct key csi(void)
     return k;
 }
 
-struct key term_read_key(void)
+struct key term_read_key(struct fbuf *paste)
 {
     struct key k = {KEY_NONE, 0};
     int c = getb();
@@ -135,7 +151,7 @@ struct key term_read_key(void)
         return plain(c);
     c = getb();
     if(c == '[')
-        return csi();
+        return csi(paste);
     if(c == 'O') {
         k.code = arrow(getb());
     } else if(c < 0 || c == 27) {
