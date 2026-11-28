@@ -1,0 +1,360 @@
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include "config.h"
+#include "proc.h"
+
+static const char default_config[] =
+    "# oki configuration. Lines are \"key = value\"; \"#\" starts a comment (not inside \"quotes\").\n"
+    "# Settings are read in this order: built-in defaults, this file, <project>/.oki/config.\n"
+    "# A bad line is reported in the message bar and skipped, it never stops the editor.\n"
+    "# They are read when oki starts and when a project is opened.\n"
+    "\n"
+    "# Indentation\n"
+    "tab_width = 4                 # width of a tab on screen and of one indent level (1-16)\n"
+    "use_spaces = true             # true: indent with spaces, false: with tab characters\n"
+    "\n"
+    "# Editing and display\n"
+    "scroll_margin = 3             # lines kept visible above and below the cursor (0-20)\n"
+    "show_line_numbers = true\n"
+    "undo_limit = 10000            # undo steps kept per buffer\n"
+    "\n"
+    "# Interface\n"
+    "# status bar items: file indent eol position lines\n"
+    "# in a narrow window the first items of status_right disappear first\n"
+    "status_left = file\n"
+    "status_right = indent eol position\n"
+    "\n"
+    "# Files\n"
+    "default_eol = lf                     # line ending of new files: lf | crlf\n"
+    "line_endings_mixed = keep-majority   # file with both: keep-majority | to-lf | to-crlf\n"
+    "binary_readonly = true               # a file with a 0 byte opens read-only\n"
+    "\n"
+    "# Project\n"
+    "show_hidden = false                  # show names starting with a dot\n"
+    "ignore = .git node_modules build *.o # names to skip; \"*x\" = names ending with x\n"
+    "\n"
+    "[colors]\n"
+    "# SGR parameters (digits, ; and :). 7 = reverse, 2 = dim, 1 = bold, 43;30 = black on yellow, 38;5;208 = orange\n"
+    "# 38;2;R;G;B = text color, 48;2;R;G;B = background. Colors are drawn over each other: a color without a\n"
+    "# background keeps the one below it (the text area has none: it shows the terminal's own background).\n"
+    "# text area\n"
+    "text = 38;2;171;178;191\n"
+    "current_line = 48;2;44;49;60\n"
+    "selection = 48;2;64;72;89\n"
+    "match = 48;2;50;64;89\n"
+    "match_current = 1;38;2;255;255;255;48;2;66;85;123\n"
+    "bracket = 1;48;2;81;90;107\n"
+    "trailing = 38;2;194;64;56\n"
+    "gutter = 38;2;92;99;112\n"
+    "gutter_current = 38;2;171;178;191\n"
+    "# bars, tree and popups\n"
+    "tab_active = 1;38;2;220;220;220;48;2;50;56;66\n"
+    "tab_inactive = 38;2;157;165;180;48;2;33;37;43\n"
+    "status = 38;2;157;165;180;48;2;33;37;43\n"
+    "border = 38;2;73;81;98\n"
+    "dim = 38;2;127;132;142         # hints and details\n"
+    "accent = 38;2;97;175;239       # titles, keys, folders, matched letters\n"
+    "warning = 38;2;229;192;123     # questions, unsaved files, unused names\n"
+    "tree_selected = 48;2;50;56;66\n"
+    "tree_current = 1;38;2;97;175;239\n"
+    "popup = 38;2;171;178;191;48;2;33;37;43\n"
+    "popup_selected = 48;2;50;56;66\n"
+    "keyword = 38;2;213;95;222\n"
+    "type = 38;2;229;192;123\n"
+    "string = 38;2;137;202;120\n"
+    "comment = 38;2;127;132;142\n"
+    "number = 38;2;209;154;102\n"
+    "preproc = 38;2;213;95;222\n"
+    "function = 38;2;97;175;239\n"
+    "# unused names: 4:3 = curly underline (4 = plain underline, 2 = dim, if the terminal has no curly one)\n"
+    "unused = 4:3\n"
+    "\n"
+    "[keys]\n"
+    "# action = key, key...   Keys are modifiers (ctrl, alt, shift) joined with +, then a key name\n"
+    "# (enter esc tab backspace delete insert home end pgup pgdn up down left right space comma plus)\n"
+    "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
+    "quit = ctrl+q\n";
+
+enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
+
+static const char status_items[] = "file indent eol position lines";
+enum { SEC_GLOBAL, SEC_KEYS, SEC_COLORS, SEC_UNKNOWN };
+
+struct opt {
+    const char *name;
+    int type;
+    void *ptr;
+    int min, max;
+    const char *choices;
+};
+
+static const char *color_names[NCOLORS] = {"text", "current_line", "selection", "match", "match_current", "bracket",
+    "trailing", "gutter", "gutter_current", "tab_active", "tab_inactive", "status", "border", "dim", "accent",
+    "warning", "tree_selected", "tree_current", "popup", "popup_selected", "keyword", "type", "string", "comment",
+    "number", "preproc", "function", "unused"};
+
+static void fail(struct config *c, const char *src, int line, const char *what, const char *name)
+{
+    if(c->nerr++ == 0)
+        snprintf(c->err, sizeof(c->err), "%s %s (line %d of %s)", what, name, line, src);
+}
+
+static char *trim(char *s)
+{
+    int n;
+    while(is_blank(*s))
+        s++;
+    n = strlen(s);
+    while(n > 0 && (is_blank(s[n - 1]) || s[n - 1] == '\r'))
+        n--;
+    s[n] = 0;
+    return s;
+}
+
+int kv_split(char *line, char **k, char **v)
+{
+    int q = 0, n;
+    char *eq;
+    for(char *p = line; *p != 0; p++) {
+        if(*p == '"')
+            q ^= 1;
+        else if(*p == '#' && !q)
+            *p = 0;
+    }
+    *k = trim(line);
+    for(eq = *k; *eq != 0 && *eq != '='; eq++)
+        ;
+    if(**k == 0 || *eq == 0)
+        return **k == 0 ? 0 : -1;
+    *eq = 0;
+    *k = trim(*k);
+    *v = trim(eq + 1);
+    n = strlen(*v);
+    if(n >= 2 && (*v)[0] == '"' && (*v)[n - 1] == '"') {
+        (*v)[n - 1] = 0;
+        (*v)++;
+    }
+    return 1;
+}
+
+static int set_value(const struct opt *o, const char *v)
+{
+    char *end;
+    long n;
+    int idx = 0, len;
+    switch(o->type) {
+    case T_INT:
+        n = strtol(v, &end, 10);
+        if(end == v || *end != 0 || n < o->min || n > o->max)
+            return -2;
+        *(int *)o->ptr = n;
+        return 0;
+    case T_BOOL:
+        if(!in_list("true yes on false no off", v, strlen(v)))
+            return -2;
+        *(int *)o->ptr = in_list("true yes on", v, strlen(v));
+        return 0;
+    case T_CHOICE:
+        for(const char *ch = o->choices; *ch != 0; idx++) {
+            for(len = 0; ch[len] != 0 && ch[len] != '|'; len++)
+                ;
+            if((int)strlen(v) == len && same(v, ch, len)) {
+                *(int *)o->ptr = idx;
+                return 0;
+            }
+            ch += ch[len] == '|' ? len + 1 : len;
+        }
+        return -2;
+    case T_LIST:
+        for(int i = skip_blanks(v, 0, strlen(v)); v[i] != 0; i = skip_blanks(v, i + len, strlen(v))) {
+            for(len = 0; v[i + len] != 0 && !is_blank(v[i + len]); len++)
+                ;
+            if(!in_list(o->choices, v + i, len))
+                return -2;
+        }
+        break;
+    case T_COLOR:
+        for(int i = 0; v[i] != 0; i++) {
+            if(!(v[i] >= '0' && v[i] <= '9') && v[i] != ';' && v[i] != ':')
+                return -2;
+        }
+        if(*v == 0)
+            return -2;
+    }
+    free(*(char **)o->ptr);
+    *(char **)o->ptr = str_dup(v);
+    return 0;
+}
+
+static int set_opt(const struct opt *t, const char *k, const char *v)
+{
+    for(; t->name != NULL; t++) {
+        if(strcmp(t->name, k) == 0)
+            return set_value(t, v);
+    }
+    return -1;
+}
+
+static int set_global(struct config *c, const char *k, const char *v)
+{
+    const struct opt t[] = {
+        {"tab_width", T_INT, &c->tab_width, 1, 16, NULL},
+        {"use_spaces", T_BOOL, &c->use_spaces, 0, 0, NULL},
+        {"scroll_margin", T_INT, &c->scroll_margin, 0, 20, NULL},
+        {"show_line_numbers", T_BOOL, &c->show_line_numbers, 0, 0, NULL},
+        {"status_left", T_LIST, &c->status_left, 0, 0, status_items},
+        {"status_right", T_LIST, &c->status_right, 0, 0, status_items},
+        {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},
+        {"default_eol", T_CHOICE, &c->default_eol, 0, 0, "lf|crlf"},
+        {"line_endings_mixed", T_CHOICE, &c->mixed, 0, 0, "keep-majority|to-lf|to-crlf"},
+        {"binary_readonly", T_BOOL, &c->binary_readonly, 0, 0, NULL},
+        {"show_hidden", T_BOOL, &c->show_hidden, 0, 0, NULL},
+        {"ignore", T_STR, &c->ignore, 0, 0, NULL},
+        {NULL, 0, NULL, 0, 0, NULL}
+    };
+    return set_opt(t, k, v);
+}
+
+static int set_color(struct config *c, const char *k, const char *v)
+{
+    for(int i = 0; i < NCOLORS; i++) {
+        struct opt o = {k, T_COLOR, &c->colors[i], 0, 0, NULL};
+        if(strcmp(color_names[i], k) == 0)
+            return set_value(&o, v);
+    }
+    return -1;
+}
+
+static void set_keys(struct config *c, const char *name, char *v, int line, const char *src)
+{
+    int act = action_from_name(name);
+    if(act == ACT_NONE) {
+        fail(c, src, line, "unknown action", name);
+        return;
+    }
+    keys_unbind(&c->keys, act);
+    while(*v != 0) {
+        char *comma = v, sep;
+        struct key k;
+        while(*comma != 0 && *comma != ',')
+            comma++;
+        sep = *comma;
+        *comma = 0;
+        v = trim(v);
+        if(*v != 0 && strcmp(v, "none") != 0) {
+            if(key_parse(v, &k) < 0)
+                fail(c, src, line, "bad key", v);
+            else
+                keys_bind(&c->keys, k.code, k.mods, act);
+        }
+        if(sep == 0)
+            break;
+        v = comma + 1;
+    }
+}
+
+static void config_parse(struct config *c, const char *text, int len, const char *src)
+{
+    char line[512], *k, *v;
+    int sec = SEC_GLOBAL, no = 0, rc = 0;
+    for(int i = 0, j; i < len; i = j + 1) {
+        j = line_end(text, i, len);
+        no++;
+        if(j - i >= (int)sizeof(line)) {
+            fail(c, src, no, "line too long", "");
+            continue;
+        }
+        memcpy(line, text + i, j - i);
+        line[j - i] = 0;
+        rc = kv_split(line, &k, &v);
+        if(rc != 0 && *k == '[') {
+            int n = 1;
+            while(k[n] != 0 && k[n] != ']')
+                n++;
+            sec = SEC_UNKNOWN;
+            if(k[n] == 0) {
+                fail(c, src, no, "bad section header", k);
+                continue;
+            }
+            k[n] = 0;
+            k = trim(k + 1);
+            if(strcmp(k, "keys") == 0) {
+                sec = SEC_KEYS;
+            } else if(strcmp(k, "colors") == 0) {
+                sec = SEC_COLORS;
+            } else {
+                fail(c, src, no, "unknown section", k);
+            }
+            continue;
+        }
+        if(rc < 0)
+            fail(c, src, no, "expected key = value:", k);
+        if(rc <= 0)
+            continue;
+        rc = 0;
+        if(sec == SEC_KEYS)
+            set_keys(c, k, v, no, src);
+        else if(sec == SEC_COLORS)
+            rc = set_color(c, k, v);
+        else if(sec == SEC_GLOBAL)
+            rc = set_global(c, k, v);
+        if(rc < 0)
+            fail(c, src, no, rc == -1 ? "unknown option" : "bad value for", k);
+    }
+}
+
+void config_init(struct config *c)
+{
+    memset(c, 0, sizeof(struct config));
+    config_parse(c, default_config, sizeof(default_config) - 1, "the default config");
+}
+
+void config_free(struct config *c)
+{
+    char *s[] = {c->ignore, c->disabled, c->unused_ignore, c->on_save, c->status_left, c->status_right};
+    for(int i = 0; i < 6; i++)
+        free(s[i]);
+    for(int i = 0; i < NCOLORS; i++)
+        free(c->colors[i]);
+    keys_free(&c->keys);
+    memset(c, 0, sizeof(struct config));
+}
+
+void config_load_file(struct config *c, const char *path)
+{
+    struct fbuf b = {NULL, 0, 0};
+    if(read_file(path, &b) == 0)
+        config_parse(c, b.data, b.len, path);
+    free(b.data);
+}
+
+int config_user_path(char *buf, int size)
+{
+    return xdg_path(buf, size, "XDG_CONFIG_HOME", ".config", "oki/config");
+}
+
+int config_ensure(const char *path)
+{
+    char dir[4096];
+    int n = last_index(path, '/'), fd;
+    if(fs_test("-e", path))
+        return 0;
+    if(n >= (int)sizeof(dir))
+        return -1;
+    if(n > 0) {
+        memcpy(dir, path, n);
+        dir[n] = 0;
+        if(fs_mkdir(dir) < 0)
+            return -1;
+    }
+    fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if(fd < 0)
+        return -1;
+    if(write_all(fd, default_config, sizeof(default_config) - 1) < 0) {
+        close(fd);
+        return -1;
+    }
+    return close(fd);
+}
