@@ -6,9 +6,10 @@
 
 static struct termios orig;
 static int raw_on;
+static struct mouse last_mouse;
 
-static const char modes_on[] = "\x1b[?1049h\x1b[?2004h";
-static const char modes_off[] = "\x1b[?2004l\x1b[?1049l\x1b[?25h\x1b[0m";
+static const char modes_on[] = "\x1b[?1049h\x1b[?2004h\x1b[?1002h\x1b[?1006h";
+static const char modes_off[] = "\x1b[?1006l\x1b[?1002l\x1b[?2004l\x1b[?1049l\x1b[?25h\x1b[0m";
 
 int term_enable_raw(void)
 {
@@ -111,18 +112,37 @@ static struct key read_paste(struct fbuf *paste)
     return k;
 }
 
+static struct key mouse_key(const int p[3], int down)
+{
+    struct key k = {KEY_MOUSE, 0};
+    int b = p[0];
+    k.mods = (b & 4 ? MOD_SHIFT : 0) | (b & 8 ? MOD_ALT : 0) | (b & 16 ? MOD_CTRL : 0);
+    last_mouse.x = p[1] - 1;
+    last_mouse.y = p[2] - 1;
+    last_mouse.btn = b & 67;
+    last_mouse.drag = (b & 32) != 0;
+    last_mouse.down = down;
+    return k;
+}
+
+struct mouse term_mouse(void) { return last_mouse; }
+
 static struct key csi(struct fbuf *paste)
 {
     struct key k = {KEY_NONE, 0};
-    int p[3] = {0, 0, 0}, idx = 0, c;
+    int p[3] = {0, 0, 0}, idx = 0, lt = 0, c;
     while((c = getb()) >= 0x20 && c <= 0x3F) {
         if(c == ';')
             idx++;
+        else if(c == '<')
+            lt = 1;
         else if(c >= '0' && c <= '9' && idx < 3)
             p[idx] = p[idx] * 10 + c - '0';
     }
     if(c < 0)
         return k;
+    if(lt && (c == 'M' || c == 'm'))
+        return mouse_key(p, c == 'M');
     if(p[1] > 1)
         k.mods = (p[1] - 1) & 7;
     if(c == '~') {
