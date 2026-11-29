@@ -1,0 +1,196 @@
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include "editor.h"
+
+char *abs_path(const char *path)
+{
+    char cwd[4096];
+    if(path[0] == '/' || getcwd(cwd, sizeof(cwd)) == NULL)
+        return str_dup(path);
+    return path_join(cwd, path);
+}
+
+const char *errtext(int err)
+{
+    switch(err) {
+    case ENOENT: return "no such file";
+    case EACCES: return "permission denied";
+    case EISDIR: return "is a directory";
+    case ENOSPC: return "no space left on device";
+    default: return "I/O error";
+    }
+}
+
+void editor_msg(struct editor *e, const char *s)
+{
+    snprintf(e->msg, sizeof(e->msg), "%s", s);
+    e->dirty = 1;
+}
+
+struct doc *doc(struct editor *e) { return &e->docs[e->active]; }
+
+void clamp_pos(const struct buffer *b, struct pos *p)
+{
+    int len;
+    if(p->row >= buffer_nlines(b))
+        p->row = buffer_nlines(b) - 1;
+    if(p->row < 0)
+        p->row = 0;
+    buffer_line(b, p->row, &len);
+    if(p->col > len)
+        p->col = len;
+    if(p->col < 0)
+        p->col = 0;
+}
+
+void doc_clamp(struct doc *d)
+{
+    clamp_pos(d->buf, &d->cur);
+}
+
+const char *rel_path(const struct editor *e, const char *path)
+{
+    int n = strlen(e->proj->root);
+    return starts_with(path, e->proj->root) && path[n] == '/' ? path + n + 1 : path;
+}
+
+static void load_config(struct editor *e)
+{
+    struct config c;
+    char path[4096];
+    config_init(&c);
+    if(config_user_path(path, sizeof(path)) == 0) {
+        config_ensure(path);
+        config_load_file(&c, path);
+    }
+    config_load_file(&c, ".oki/config");
+    if(!keys_text(&c.keys, ACT_QUIT, path, sizeof(path)))
+        keys_bind(&c.keys, 'q', MOD_CTRL, ACT_QUIT);
+    config_free(&e->cfg);
+    e->cfg = c;
+    e->fo.default_eol = c.default_eol;
+    e->fo.mixed = c.mixed;
+    e->fo.trim = c.trim;
+    e->fo.final_newline = c.final_newline;
+    e->proj->ignore = c.ignore;
+    e->proj->show_hidden = c.show_hidden;
+    if(c.nerr > 1)
+        snprintf(e->msg, sizeof(e->msg), "config, %d problems, the first: %s", c.nerr, c.err);
+    else if(c.nerr == 1)
+        snprintf(e->msg, sizeof(e->msg), "config: %s", c.err);
+    for(int i = 0; i < e->ndocs; i++)
+        buffer_set_limit(e->docs[i].buf, c.undo_limit);
+}
+
+static void doc_free(struct doc *d)
+{
+    buffer_destroy(d->buf);
+    free(d->path);
+}
+
+static int do_action(struct editor *e, int act)
+{
+    if(act == ACT_QUIT)
+        e->quit = 1;
+    return 1;
+}
+
+static void handle_key(struct editor *e, struct key k)
+{
+    int act = keys_lookup(&e->cfg.keys, k.code, k.mods);
+    e->dirty = 1;
+    if(k.code == KEY_MOUSE)
+        return;
+    if(act != ACT_NONE)
+        do_action(e, act);
+    else
+        edit_key(e, k);
+    if(e->quit)
+        return;
+    doc_clamp(doc(e));
+    if(act != ACT_NONE || (k.code != KEY_UP && k.code != KEY_DOWN && k.code != KEY_PGUP && k.code != KEY_PGDN))
+        set_want(e);
+}
+
+struct editor *editor_create(struct project *p)
+{
+    struct editor *e = xcalloc(1, sizeof(struct editor));
+    e->proj = p;
+    load_config(e);
+    return e;
+}
+
+void editor_destroy(struct editor *e)
+{
+    for(int i = 0; i < e->ndocs; i++)
+        doc_free(&e->docs[i]);
+    free(e->docs);
+    fbuf_free(&e->paste);
+    config_free(&e->cfg);
+    project_close(e->proj);
+    free(e);
+}
+
+void editor_open(struct editor *e, const char *path, int line)
+{
+    struct doc *d;
+    int idx = -1;
+    for(int i = 0; path != NULL && i < e->ndocs; i++) {
+        if(e->docs[i].path != NULL && strcmp(e->docs[i].path, path) == 0)
+            idx = i;
+    }
+    if(idx < 0) {
+        e->docs = grow(e->docs, &e->cap, e->ndocs + 1, sizeof(struct doc));
+        d = &e->docs[e->ndocs];
+        memset(d, 0, sizeof(struct doc));
+        d->buf = buffer_create();
+        buffer_set_limit(d->buf, e->cfg.undo_limit);
+        if(path != NULL) {
+            int r = fileio_load(d->buf, path, &e->fo);
+            if(r < 0 && errno != ENOENT) {
+                snprintf(e->msg, sizeof(e->msg), "%s: %s", path, errtext(errno));
+                buffer_destroy(d->buf);
+                return;
+            }
+            d->path = str_dup(path);
+            if(r < 0) {
+                editor_msg(e, "new file");
+            } else if(r == 1) {
+                buffer_set_readonly(d->buf, e->cfg.binary_readonly);
+                editor_msg(e, e->cfg.binary_readonly ? "binary file: opened read-only" : "binary file");
+            }
+        }
+        idx = e->ndocs++;
+    }
+    e->active = idx;
+    d = &e->docs[idx];
+    if(line > 0) {
+        d->cur.row = line - 1;
+        d->cur.col = 0;
+        clamp_pos(d->buf, &d->cur);
+    }
+    e->dirty = 1;
+}
+
+void editor_run(struct editor *e)
+{
+    if(e->ndocs == 0)
+        editor_open(e, NULL, 0);
+    if(term_enable_raw() < 0) {
+        fprintf(stderr, "oki: standard input is not a terminal\n");
+        return;
+    }
+    e->dirty = 1;
+    while(!e->quit) {
+        struct key k;
+        editor_refresh(e);
+        k = term_read_key(&e->paste);
+        if(k.code == KEY_NONE)
+            continue;
+        e->msg[0] = 0;
+        handle_key(e, k);
+    }
+    term_disable_raw();
+}

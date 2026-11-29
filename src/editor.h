@@ -1,0 +1,52 @@
+#ifndef EDITOR_H
+#define EDITOR_H
+#include "buffer.h"
+#include "config.h"
+#include "fileio.h"
+#include "project.h"
+#include "term.h"
+
+struct doc {
+    struct buffer *buf;
+    char *path;
+    struct pos cur;
+    int want;
+    int top, left;
+};
+
+struct editor {
+    struct doc *docs;
+    int ndocs, cap, active;
+    int rows, cols, dirty, quit;
+    int gut, textw, texth;
+    char msg[512];
+    struct project *proj;
+    struct fbuf paste;
+    int tab_width, use_spaces;
+    struct config cfg;
+    struct fileopts fo;
+};
+
+struct editor *editor_create(struct project *p);
+void editor_destroy(struct editor *e);
+void editor_open(struct editor *e, const char *path, int line);
+void editor_run(struct editor *e);
+void editor_msg(struct editor *e, const char *s);
+struct doc *doc(struct editor *e);
+void clamp_pos(const struct buffer *b, struct pos *p);
+void doc_clamp(struct doc *d);
+char *abs_path(const char *path);
+const char *rel_path(const struct editor *e, const char *path);
+const char *errtext(int err);
+
+int editor_refresh(struct editor *e);
+int scol(const struct editor *e, const char *s, int len, int col);
+int byte_at(const struct editor *e, const char *s, int len, int sc);
+void set_want(struct editor *e);
+
+void draw_status(struct editor *e, struct fbuf *f);
+void draw_message(const struct editor *e, struct fbuf *f);
+
+void edit_key(struct editor *e, struct key k);
+
+#endif

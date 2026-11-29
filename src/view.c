@@ -1,0 +1,140 @@
+#include <stdio.h>
+#include "draw.h"
+
+int scol(const struct editor *e, const char *s, int len, int col)
+{
+    int sc = 0;
+    for(int i = 0; i < col && i < len; i++) {
+        if(s[i] == '\t')
+            sc += e->tab_width - sc % e->tab_width;
+        else if(!is_cont(s[i]))
+            sc++;
+    }
+    return sc;
+}
+
+int byte_at(const struct editor *e, const char *s, int len, int sc)
+{
+    int c = 0, i = 0;
+    while(i < len) {
+        int w = s[i] == '\t' ? e->tab_width - c % e->tab_width : 1;
+        if(c + w > sc)
+            break;
+        c += w;
+        i = next_cp(s, len, i);
+    }
+    return i;
+}
+
+void set_want(struct editor *e)
+{
+    struct doc *d = doc(e);
+    int len;
+    const char *s = buffer_line(d->buf, d->cur.row, &len);
+    d->want = scol(e, s, len, d->cur.col);
+}
+
+static void apply_indent(struct editor *e)
+{
+    e->tab_width = e->cfg.tab_width;
+    e->use_spaces = e->cfg.use_spaces;
+}
+
+static int margin(struct editor *e)
+{
+    return e->cfg.scroll_margin * 2 >= e->texth ? 0 : e->cfg.scroll_margin;
+}
+
+static void layout(struct editor *e)
+{
+    int digits = 1;
+    for(int v = buffer_nlines(doc(e)->buf); v >= 10; v /= 10)
+        digits++;
+    e->gut = e->cfg.show_line_numbers ? (digits < 3 ? 3 : digits) + 2 : 0;
+    e->textw = e->cols - e->gut < 1 ? 1 : e->cols - e->gut;
+    e->texth = e->rows - 2;
+}
+
+static void scroll(struct editor *e)
+{
+    struct doc *d = doc(e);
+    int len, sc, m = margin(e);
+    const char *s = buffer_line(d->buf, d->cur.row, &len);
+    if(d->cur.row < d->top + m)
+        d->top = d->cur.row - m;
+    if(d->cur.row > d->top + e->texth - 1 - m)
+        d->top = d->cur.row - e->texth + 1 + m;
+    if(d->top > buffer_nlines(d->buf) - 1)
+        d->top = buffer_nlines(d->buf) - 1;
+    if(d->top < 0)
+        d->top = 0;
+    sc = scol(e, s, len, d->cur.col);
+    if(sc < d->left)
+        d->left = sc;
+    if(sc >= d->left + e->textw)
+        d->left = sc - e->textw + 1;
+}
+
+static void draw_line(const struct editor *e, struct fbuf *f, struct doc *d, int row)
+{
+    int len, sc = 0, right = d->left + e->textw;
+    const char *s = buffer_line(d->buf, row, &len);
+    if(e->gut > 0) {
+        char num[24];
+        int n = snprintf(num, sizeof(num), "%*d  ", e->gut - 2, row + 1);
+        put_style(e, f, COL_GUTTER, -1, -1);
+        put_fit(f, num, n, e->cols);
+    }
+    put_style(e, f, COL_TEXT, -1, -1);
+    for(int i = 0; i < len && sc < right; i = next_cp(s, len, i)) {
+        int w = s[i] == '\t' ? e->tab_width - sc % e->tab_width : 1;
+        int from = sc < d->left ? d->left : sc, to = sc + w > right ? right : sc + w;
+        sc += w;
+        if(to <= from)
+            continue;
+        if(s[i] == '\t') {
+            put_spaces(f, to - from);
+        } else {
+            put_fit(f, s + i, len - i, 1);
+        }
+    }
+    term_sgr(f, "0");
+}
+
+int editor_refresh(struct editor *e)
+{
+    struct fbuf f = {NULL, 0, 0};
+    struct doc *d = doc(e);
+    const char *s;
+    int rows = 24, cols = 80, len;
+    term_size(&rows, &cols);
+    if(rows != e->rows || cols != e->cols) {
+        e->rows = rows;
+        e->cols = cols;
+        e->dirty = 1;
+    }
+    apply_indent(e);
+    if(!e->dirty)
+        return 0;
+    e->dirty = 0;
+    layout(e);
+    scroll(e);
+    term_hide_cursor(&f);
+    for(int r = 0; r < e->texth; r++) {
+        term_move(&f, r, 0);
+        term_clear_line(&f);
+        if(d->top + r < buffer_nlines(d->buf))
+            draw_line(e, &f, d, d->top + r);
+    }
+    term_move(&f, e->rows - 2, 0);
+    draw_status(e, &f);
+    term_move(&f, e->rows - 1, 0);
+    term_clear_line(&f);
+    draw_message(e, &f);
+    s = buffer_line(d->buf, d->cur.row, &len);
+    term_move(&f, d->cur.row - d->top, e->gut + scol(e, s, len, d->cur.col) - d->left);
+    term_show_cursor(&f);
+    term_flush(&f);
+    fbuf_free(&f);
+    return 1;
+}
