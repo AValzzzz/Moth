@@ -14,6 +14,7 @@ static const char default_config[] =
     "# Indentation\n"
     "tab_width = 4                 # width of a tab on screen and of one indent level (1-16)\n"
     "use_spaces = true             # true: indent with spaces, false: with tab characters\n"
+    "auto_indent = true            # Enter keeps the indentation of the current line\n"
     "\n"
     "# Editing and display\n"
     "scroll_margin = 3             # lines kept visible above and below the cursor (0-20)\n"
@@ -202,6 +203,7 @@ static int set_global(struct config *c, const char *k, const char *v)
     const struct opt t[] = {
         {"tab_width", T_INT, &c->tab_width, 1, 16, NULL},
         {"use_spaces", T_BOOL, &c->use_spaces, 0, 0, NULL},
+        {"auto_indent", T_BOOL, &c->auto_indent, 0, 0, NULL},
         {"scroll_margin", T_INT, &c->scroll_margin, 0, 20, NULL},
         {"show_line_numbers", T_BOOL, &c->show_line_numbers, 0, 0, NULL},
         {"status_left", T_LIST, &c->status_left, 0, 0, status_items},

@@ -1,3 +1,4 @@
+#include <string.h>
 #include "editor.h"
 
 static int line_len(const struct buffer *b, int row)
@@ -89,6 +90,23 @@ static void insert_text(struct editor *e, const char *s, int n)
     d->cur = advance(d->cur, s, n);
 }
 
+static void do_enter(struct editor *e)
+{
+    const struct doc *d = doc(e);
+    struct fbuf t = {NULL, 0, 0};
+    int len;
+    const char *s = buffer_line(d->buf, d->cur.row, &len);
+    fbuf_put(&t, "\n", 1);
+    if(e->cfg.auto_indent) {
+        int ind = 0;
+        while(ind < d->cur.col && is_blank(s[ind]))
+            ind++;
+        fbuf_put(&t, s, ind);
+    }
+    insert_text(e, t.data, t.len);
+    fbuf_free(&t);
+}
+
 static void do_backspace(struct editor *e, int forward)
 {
     struct doc *d = doc(e);
@@ -100,12 +118,27 @@ static void do_backspace(struct editor *e, int forward)
         buffer_backspace(d->buf, &d->cur);
 }
 
+static void do_tab(struct editor *e)
+{
+    const struct doc *d = doc(e);
+    char sp[16] = "\t";
+    int n = 1, len;
+    const char *s = buffer_line(d->buf, d->cur.row, &len);
+    if(e->use_spaces) {
+        n = e->tab_width - scol(e, s, len, d->cur.col) % e->tab_width;
+        memset(sp, ' ', n);
+    }
+    insert_text(e, sp, n);
+}
+
 void edit_key(struct editor *e, struct key k)
 {
     if(k.code >= KEY_UP && k.code <= KEY_RIGHT) {
         move(e, k.code, k.mods);
     } else if(k.code == KEY_ENTER) {
-        insert_text(e, "\n", 1);
+        do_enter(e);
+    } else if(k.code == KEY_TAB && k.mods == 0) {
+        do_tab(e);
     } else if(k.code == KEY_BACKSPACE || k.code == KEY_DELETE) {
         do_backspace(e, k.code == KEY_DELETE);
     } else if(k.code >= 32 && k.code < KEY_NONE && !(k.mods & (MOD_CTRL | MOD_ALT))) {
