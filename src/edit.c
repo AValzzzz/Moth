@@ -71,8 +71,46 @@ static void move(struct editor *e, int code, int mods)
     }
 }
 
+static struct pos advance(struct pos p, const char *s, int n)
+{
+    for(int i = 0; i < n; i++) {
+        p.col = s[i] == '\n' ? 0 : p.col + 1;
+        p.row += s[i] == '\n';
+    }
+    return p;
+}
+
+static void insert_text(struct editor *e, const char *s, int n)
+{
+    struct doc *d = doc(e);
+    if(n == 0 || readonly(e))
+        return;
+    buffer_insert(d->buf, d->cur, s, n);
+    d->cur = advance(d->cur, s, n);
+}
+
+static void do_backspace(struct editor *e, int forward)
+{
+    struct doc *d = doc(e);
+    if(readonly(e))
+        return;
+    if(forward)
+        buffer_delete_char(d->buf, d->cur);
+    else
+        buffer_backspace(d->buf, &d->cur);
+}
+
 void edit_key(struct editor *e, struct key k)
 {
-    if(k.code >= KEY_UP && k.code <= KEY_RIGHT)
+    if(k.code >= KEY_UP && k.code <= KEY_RIGHT) {
         move(e, k.code, k.mods);
+    } else if(k.code == KEY_ENTER) {
+        insert_text(e, "\n", 1);
+    } else if(k.code == KEY_BACKSPACE || k.code == KEY_DELETE) {
+        do_backspace(e, k.code == KEY_DELETE);
+    } else if(k.code >= 32 && k.code < KEY_NONE && !(k.mods & (MOD_CTRL | MOD_ALT))) {
+        char u[4];
+        int n = utf8_encode(k.code, u);
+        insert_text(e, u, n);
+    }
 }

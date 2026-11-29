@@ -31,6 +31,14 @@ void editor_msg(struct editor *e, const char *s)
 
 struct doc *doc(struct editor *e) { return &e->docs[e->active]; }
 
+int readonly(struct editor *e)
+{
+    int ro = buffer_readonly(doc(e)->buf);
+    if(ro)
+        editor_msg(e, "read-only");
+    return ro;
+}
+
 void clamp_pos(const struct buffer *b, struct pos *p)
 {
     int len;

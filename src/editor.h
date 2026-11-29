@@ -33,6 +33,7 @@ void editor_open(struct editor *e, const char *path, int line);
 void editor_run(struct editor *e);
 void editor_msg(struct editor *e, const char *s);
 struct doc *doc(struct editor *e);
+int readonly(struct editor *e);
 void clamp_pos(const struct buffer *b, struct pos *p);
 void doc_clamp(struct doc *d);
 char *abs_path(const char *path);
