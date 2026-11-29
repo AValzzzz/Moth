@@ -39,6 +39,8 @@ int readonly(struct editor *e)
     return ro;
 }
 
+int lt(struct pos a, struct pos b) { return a.row < b.row || (a.row == b.row && a.col < b.col); }
+
 void clamp_pos(const struct buffer *b, struct pos *p)
 {
     int len;
@@ -56,6 +58,16 @@ void clamp_pos(const struct buffer *b, struct pos *p)
 void doc_clamp(struct doc *d)
 {
     clamp_pos(d->buf, &d->cur);
+    clamp_pos(d->buf, &d->anchor);
+}
+
+int sel_range(struct doc *d, struct pos *a, struct pos *z)
+{
+    if(!d->sel)
+        return 0;
+    *a = lt(d->cur, d->anchor) ? d->cur : d->anchor;
+    *z = lt(d->cur, d->anchor) ? d->anchor : d->cur;
+    return lt(*a, *z);
 }
 
 const char *rel_path(const struct editor *e, const char *path)
@@ -100,6 +112,10 @@ static void doc_free(struct doc *d)
 
 static int do_action(struct editor *e, int act)
 {
+    int r;
+    r = edit_action(e, act);
+    if(r != 0)
+        return r;
     if(act == ACT_QUIT)
         e->quit = 1;
     return 1;
@@ -177,6 +193,7 @@ void editor_open(struct editor *e, const char *path, int line)
     if(line > 0) {
         d->cur.row = line - 1;
         d->cur.col = 0;
+        d->sel = 0;
         clamp_pos(d->buf, &d->cur);
     }
     e->dirty = 1;

@@ -9,8 +9,8 @@
 struct doc {
     struct buffer *buf;
     char *path;
-    struct pos cur;
-    int want;
+    struct pos cur, anchor;
+    int sel, want;
     int top, left;
 };
 
@@ -34,8 +34,10 @@ void editor_run(struct editor *e);
 void editor_msg(struct editor *e, const char *s);
 struct doc *doc(struct editor *e);
 int readonly(struct editor *e);
+int lt(struct pos a, struct pos b);
 void clamp_pos(const struct buffer *b, struct pos *p);
 void doc_clamp(struct doc *d);
+int sel_range(struct doc *d, struct pos *a, struct pos *z);
 char *abs_path(const char *path);
 const char *rel_path(const struct editor *e, const char *path);
 const char *errtext(int err);
@@ -49,5 +51,7 @@ void draw_status(struct editor *e, struct fbuf *f);
 void draw_message(const struct editor *e, struct fbuf *f);
 
 void edit_key(struct editor *e, struct key k);
+void start_sel(struct doc *d, int extend);
+int edit_action(struct editor *e, int act);
 
 #endif

@@ -76,7 +76,8 @@ static const char default_config[] =
     "# action = key, key...   Keys are modifiers (ctrl, alt, shift) joined with +, then a key name\n"
     "# (enter esc tab backspace delete insert home end pgup pgdn up down left right space comma plus)\n"
     "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
-    "quit = ctrl+q\n";
+    "quit = ctrl+q\n"
+    "select_all = ctrl+a\n";
 
 enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
 

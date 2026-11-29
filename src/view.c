@@ -75,9 +75,18 @@ static void scroll(struct editor *e)
         d->left = sc - e->textw + 1;
 }
 
+static int over_at(struct doc *d, int row, int i)
+{
+    struct pos p = {row, i}, a, z;
+    return sel_range(d, &a, &z) && !lt(p, a) && lt(p, z) ? COL_SELECTION : -1;
+}
+
 static void draw_line(const struct editor *e, struct fbuf *f, struct doc *d, int row)
 {
+    struct pos a, z;
     int len, sc = 0, right = d->left + e->textw;
+    int sel = sel_range(d, &a, &z);
+    int over = -1;
     const char *s = buffer_line(d->buf, row, &len);
     if(e->gut > 0) {
         char num[24];
@@ -88,15 +97,26 @@ static void draw_line(const struct editor *e, struct fbuf *f, struct doc *d, int
     put_style(e, f, COL_TEXT, -1, -1);
     for(int i = 0; i < len && sc < right; i = next_cp(s, len, i)) {
         int w = s[i] == '\t' ? e->tab_width - sc % e->tab_width : 1;
-        int from = sc < d->left ? d->left : sc, to = sc + w > right ? right : sc + w;
+        int from = sc < d->left ? d->left : sc, to = sc + w > right ? right : sc + w, nover;
         sc += w;
         if(to <= from)
             continue;
+        nover = over_at(d, row, i);
+        if(nover != over) {
+            put_style(e, f, COL_TEXT, nover, -1);
+            over = nover;
+        }
         if(s[i] == '\t') {
             put_spaces(f, to - from);
         } else {
             put_fit(f, s + i, len - i, 1);
         }
+    }
+    if(sc < d->left)
+        sc = d->left;
+    if(sel && row >= a.row && row < z.row && sc < right) {
+        put_style(e, f, COL_SELECTION, -1, -1);
+        put_spaces(f, 1);
     }
     term_sgr(f, "0");
 }
