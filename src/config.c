@@ -78,10 +78,16 @@ static const char default_config[] =
     "# (enter esc tab backspace delete insert home end pgup pgdn up down left right space comma plus)\n"
     "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
     "quit = ctrl+q\n"
+    "undo = ctrl+z\n"
+    "redo = ctrl+y\n"
     "copy = ctrl+c\n"
     "cut = ctrl+x                   # the selection, or the whole line\n"
     "paste = ctrl+v\n"
-    "select_all = ctrl+a\n";
+    "select_all = ctrl+a\n"
+    "delete_line =\n"
+    "duplicate_line = ctrl+d\n"
+    "move_line_up = alt+up\n"
+    "move_line_down = alt+down\n";
 
 enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
 

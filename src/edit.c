@@ -189,6 +189,20 @@ static void do_tab(struct editor *e)
     }
 }
 
+static void swap_lines(struct editor *e, int r)
+{
+    struct doc *d = doc(e);
+    struct fbuf t = {NULL, 0, 0};
+    int l1, l2;
+    const char *a = buffer_line(d->buf, r, &l1), *b = buffer_line(d->buf, r + 1, &l2);
+    struct pos from = {r, 0}, to = {r + 1, l2};
+    fbuf_put(&t, b, l2);
+    fbuf_put(&t, "\n", 1);
+    fbuf_put(&t, a, l1);
+    buffer_replace(d->buf, from, to, t.data, t.len);
+    fbuf_free(&t);
+}
+
 static void do_copy(struct editor *e, int cut)
 {
     struct doc *d = doc(e);
@@ -274,8 +288,18 @@ void edit_key(struct editor *e, struct key k)
 int edit_action(struct editor *e, int act)
 {
     struct doc *d = doc(e);
-    int n = buffer_nlines(d->buf);
-    if(act == ACT_COPY || act == ACT_CUT) {
+    struct fbuf t = {NULL, 0, 0};
+    struct pos p;
+    int n = buffer_nlines(d->buf), len;
+    const char *s = buffer_line(d->buf, d->cur.row, &len);
+    if(act == ACT_UNDO || act == ACT_REDO) {
+        if(act == ACT_REDO ? buffer_redo(d->buf, &p) : buffer_undo(d->buf, &p)) {
+            d->cur = p;
+            d->sel = 0;
+        } else {
+            editor_msg(e, "nothing to undo/redo");
+        }
+    } else if(act == ACT_COPY || act == ACT_CUT) {
         do_copy(e, act == ACT_CUT);
         return act == ACT_COPY ? 1 : 2;
     } else if(act == ACT_PASTE) {
@@ -286,6 +310,24 @@ int edit_action(struct editor *e, int act)
         d->cur.row = n - 1;
         d->cur.col = line_len(d->buf, n - 1);
         return 1;
+    } else if(act == ACT_DELLINE || act == ACT_DUPLINE || act == ACT_LINEUP || act == ACT_LINEDOWN) {
+        d->sel = 0;
+        if(readonly(e))
+            return 2;
+        if(act == ACT_DELLINE) {
+            buffer_delete_line(d->buf, d->cur.row);
+        } else if(act == ACT_DUPLINE) {
+            struct pos end = {d->cur.row, len};
+            fbuf_put(&t, "\n", 1);
+            fbuf_put(&t, s, len);
+            buffer_insert(d->buf, end, t.data, t.len);
+            fbuf_free(&t);
+            d->cur.row++;
+        } else if(act == ACT_LINEUP && d->cur.row > 0) {
+            swap_lines(e, --d->cur.row);
+        } else if(act == ACT_LINEDOWN && d->cur.row + 1 < n) {
+            swap_lines(e, d->cur.row++);
+        }
     } else {
         return 0;
     }
