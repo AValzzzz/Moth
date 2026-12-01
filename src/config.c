@@ -19,6 +19,7 @@ static const char default_config[] =
     "# Editing and display\n"
     "scroll_margin = 3             # lines kept visible above and below the cursor (0-20)\n"
     "show_line_numbers = true\n"
+    "system_clipboard = true       # copy and cut also set the system clipboard (OSC 52, needs terminal support)\n"
     "undo_limit = 10000            # undo steps kept per buffer\n"
     "\n"
     "# Interface\n"
@@ -77,6 +78,9 @@ static const char default_config[] =
     "# (enter esc tab backspace delete insert home end pgup pgdn up down left right space comma plus)\n"
     "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
     "quit = ctrl+q\n"
+    "copy = ctrl+c\n"
+    "cut = ctrl+x                   # the selection, or the whole line\n"
+    "paste = ctrl+v\n"
     "select_all = ctrl+a\n";
 
 enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
@@ -207,6 +211,7 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"auto_indent", T_BOOL, &c->auto_indent, 0, 0, NULL},
         {"scroll_margin", T_INT, &c->scroll_margin, 0, 20, NULL},
         {"show_line_numbers", T_BOOL, &c->show_line_numbers, 0, 0, NULL},
+        {"system_clipboard", T_BOOL, &c->osc52, 0, 0, NULL},
         {"status_left", T_LIST, &c->status_left, 0, 0, status_items},
         {"status_right", T_LIST, &c->status_right, 0, 0, status_items},
         {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},

@@ -21,7 +21,8 @@ struct editor {
     int gut, textw, texth;
     char msg[512];
     struct project *proj;
-    struct fbuf paste;
+    struct fbuf clip, paste;
+    int clip_line;
     int tab_width, use_spaces;
     struct config cfg;
     struct fileopts fo;

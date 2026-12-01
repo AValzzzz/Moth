@@ -1,4 +1,5 @@
 #include <string.h>
+#include <unistd.h>
 #include "editor.h"
 
 static int line_len(const struct buffer *b, int row)
@@ -100,11 +101,11 @@ static void delete_sel(struct editor *e)
     d->sel = 0;
 }
 
-static void insert_text(struct editor *e, const char *s, int n)
+static void insert_text(struct editor *e, const char *s, int n, int paste)
 {
     struct doc *d = doc(e);
     struct pos a, z;
-    int group = sel_range(d, &a, &z);
+    int group = paste || sel_range(d, &a, &z);
     if(n == 0 || readonly(e))
         return;
     if(group)
@@ -129,7 +130,7 @@ static void do_enter(struct editor *e)
             ind++;
         fbuf_put(&t, s, ind);
     }
-    insert_text(e, t.data, t.len);
+    insert_text(e, t.data, t.len, 0);
     fbuf_free(&t);
 }
 
@@ -184,8 +185,68 @@ static void do_tab(struct editor *e)
             n = e->tab_width - scol(e, s, len, d->cur.col) % e->tab_width;
             memset(sp, ' ', n);
         }
-        insert_text(e, sp, n);
+        insert_text(e, sp, n, 0);
     }
+}
+
+static void do_copy(struct editor *e, int cut)
+{
+    struct doc *d = doc(e);
+    struct fbuf f = {NULL, 0, 0};
+    struct pos a, z;
+    int len, sel = sel_range(d, &a, &z);
+    const char *s = buffer_line(d->buf, d->cur.row, &len);
+    if((!sel && (!cut || (len == 0 && buffer_nlines(d->buf) == 1))) || (cut && readonly(e)))
+        return;
+    fbuf_free(&e->clip);
+    e->clip_line = !sel;
+    if(sel) {
+        buffer_text(d->buf, a, z, &e->clip);
+        if(cut)
+            delete_sel(e);
+    } else {
+        fbuf_put(&e->clip, s, len);
+        fbuf_put(&e->clip, "\n", 1);
+        buffer_delete_line(d->buf, d->cur.row);
+        doc_clamp(d);
+        s = buffer_line(d->buf, d->cur.row, &len);
+        d->cur.col = byte_at(e, s, len, d->want);
+        d->sel = 0;
+    }
+    if(e->cfg.osc52) {
+        term_copy(&f, e->clip.data, e->clip.len);
+        fbuf_flush(&f, STDOUT_FILENO);
+        fbuf_free(&f);
+    }
+}
+
+static void do_paste(struct editor *e)
+{
+    struct doc *d = doc(e);
+    struct pos a, z;
+    if(!e->clip_line || sel_range(d, &a, &z)) {
+        insert_text(e, e->clip.data, e->clip.len, 1);
+    } else if(!readonly(e)) {
+        a.row = d->cur.row;
+        a.col = 0;
+        buffer_group_begin(d->buf);
+        buffer_insert(d->buf, a, e->clip.data, e->clip.len);
+        buffer_group_end(d->buf);
+        d->cur.row++;
+        d->sel = 0;
+    }
+}
+
+static void normalize_newlines(struct fbuf *p)
+{
+    int w = 0;
+    for(int i = 0; i < p->len; i++) {
+        char c = p->data[i];
+        if(c == '\r' && i + 1 < p->len && p->data[i + 1] == '\n')
+            i++;
+        p->data[w++] = c == '\r' ? '\n' : c;
+    }
+    p->len = w;
 }
 
 void edit_key(struct editor *e, struct key k)
@@ -200,10 +261,13 @@ void edit_key(struct editor *e, struct key k)
         do_backspace(e, k.code == KEY_DELETE);
     } else if(k.code == KEY_ESC) {
         doc(e)->sel = 0;
+    } else if(k.code == KEY_PASTE) {
+        normalize_newlines(&e->paste);
+        insert_text(e, e->paste.data, e->paste.len, 1);
     } else if(k.code >= 32 && k.code < KEY_NONE && !(k.mods & (MOD_CTRL | MOD_ALT))) {
         char u[4];
         int n = utf8_encode(k.code, u);
-        insert_text(e, u, n);
+        insert_text(e, u, n, 0);
     }
 }
 
@@ -211,12 +275,19 @@ int edit_action(struct editor *e, int act)
 {
     struct doc *d = doc(e);
     int n = buffer_nlines(d->buf);
-    if(act == ACT_SELALL) {
+    if(act == ACT_COPY || act == ACT_CUT) {
+        do_copy(e, act == ACT_CUT);
+        return act == ACT_COPY ? 1 : 2;
+    } else if(act == ACT_PASTE) {
+        do_paste(e);
+    } else if(act == ACT_SELALL) {
         d->anchor.row = d->anchor.col = 0;
         d->sel = 1;
         d->cur.row = n - 1;
         d->cur.col = line_len(d->buf, n - 1);
         return 1;
+    } else {
+        return 0;
     }
-    return 0;
+    return 2;
 }

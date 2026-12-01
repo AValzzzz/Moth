@@ -151,6 +151,7 @@ void editor_destroy(struct editor *e)
     for(int i = 0; i < e->ndocs; i++)
         doc_free(&e->docs[i]);
     free(e->docs);
+    fbuf_free(&e->clip);
     fbuf_free(&e->paste);
     config_free(&e->cfg);
     project_close(e->proj);
