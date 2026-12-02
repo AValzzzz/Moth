@@ -82,10 +82,27 @@ void draw_status(struct editor *e, struct fbuf *f)
     term_sgr(f, "0");
 }
 
-void draw_message(const struct editor *e, struct fbuf *f)
+int draw_message(struct editor *e, struct fbuf *f)
 {
-    int width = e->cols - 1;
-    put_style(e, f, COL_TEXT, -1, -1);
-    put_ell(f, e->msg, strlen(e->msg), width - put_fit(f, " ", 1, width));
+    const char *msg = e->msg, *hint = e->prompting ? e->hint : "";
+    int width = e->cols - 1, skip = 0, w, len, hw;
+    len = strlen(msg);
+    w = put_fit(f, " ", 1, width);
+    for(int k = e->prompting ? text_width(msg, len) - (width - w) : 0; k > 0; k--)
+        skip = next_cp(msg, len, skip);
+    if(skip < e->label) {
+        put_style(e, f, COL_ACCENT, -1, -1);
+        w += put_fit(f, msg + skip, e->label - skip, width - w);
+        skip = e->label;
+    }
+    put_style(e, f, e->asking ? COL_WARNING : COL_TEXT, -1, -1);
+    w += e->prompting ? put_fit(f, msg + skip, len - skip, width - w) : put_ell(f, msg, len, width - w);
+    hw = text_width(hint, strlen(hint));
+    put_style(e, f, COL_DIM, -1, -1);
+    if(e->prompting && w + 3 + hw <= width) {
+        put_spaces(f, width - w - hw);
+        fbuf_puts(f, hint);
+    }
     term_sgr(f, "0");
+    return w;
 }

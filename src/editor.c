@@ -3,6 +3,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "editor.h"
+#include "widgets.h"
 
 char *abs_path(const char *path)
 {
@@ -70,6 +71,15 @@ int sel_range(struct doc *d, struct pos *a, struct pos *z)
     return lt(*a, *z);
 }
 
+int any_modified(const struct editor *e)
+{
+    for(int i = 0; i < e->ndocs; i++) {
+        if(buffer_modified(e->docs[i].buf))
+            return 1;
+    }
+    return 0;
+}
+
 const char *rel_path(const struct editor *e, const char *path)
 {
     int n = strlen(e->proj->root);
@@ -117,7 +127,7 @@ static int do_action(struct editor *e, int act)
     if(r != 0)
         return r;
     if(act == ACT_QUIT)
-        e->quit = 1;
+        e->quit = !any_modified(e) || confirm(e, "Unsaved changes. Quit anyway? (y/n)");
     return 1;
 }
 

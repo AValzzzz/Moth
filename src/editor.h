@@ -20,6 +20,9 @@ struct editor {
     int rows, cols, dirty, quit;
     int gut, textw, texth;
     char msg[512];
+    int prompting, asking;
+    int label;
+    char hint[120];
     struct project *proj;
     struct fbuf clip, paste;
     int clip_line;
@@ -39,6 +42,7 @@ int lt(struct pos a, struct pos b);
 void clamp_pos(const struct buffer *b, struct pos *p);
 void doc_clamp(struct doc *d);
 int sel_range(struct doc *d, struct pos *a, struct pos *z);
+int any_modified(const struct editor *e);
 char *abs_path(const char *path);
 const char *rel_path(const struct editor *e, const char *path);
 const char *errtext(int err);
@@ -49,7 +53,7 @@ int byte_at(const struct editor *e, const char *s, int len, int sc);
 void set_want(struct editor *e);
 
 void draw_status(struct editor *e, struct fbuf *f);
-void draw_message(const struct editor *e, struct fbuf *f);
+int draw_message(struct editor *e, struct fbuf *f);
 
 void edit_key(struct editor *e, struct key k);
 void start_sel(struct doc *d, int extend);

@@ -126,7 +126,7 @@ int editor_refresh(struct editor *e)
     struct fbuf f = {NULL, 0, 0};
     struct doc *d = doc(e);
     const char *s;
-    int rows = 24, cols = 80, len;
+    int rows = 24, cols = 80, len, w;
     term_size(&rows, &cols);
     if(rows != e->rows || cols != e->cols) {
         e->rows = rows;
@@ -150,10 +150,14 @@ int editor_refresh(struct editor *e)
     draw_status(e, &f);
     term_move(&f, e->rows - 1, 0);
     term_clear_line(&f);
-    draw_message(e, &f);
+    w = draw_message(e, &f);
     s = buffer_line(d->buf, d->cur.row, &len);
-    term_move(&f, d->cur.row - d->top, e->gut + scol(e, s, len, d->cur.col) - d->left);
-    term_show_cursor(&f);
+    if(e->prompting)
+        term_move(&f, e->rows - 1, w);
+    else
+        term_move(&f, d->cur.row - d->top, e->gut + scol(e, s, len, d->cur.col) - d->left);
+    if(!e->asking)
+        term_show_cursor(&f);
     term_flush(&f);
     fbuf_free(&f);
     return 1;
