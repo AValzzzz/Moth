@@ -124,6 +124,8 @@ static int do_action(struct editor *e, int act)
 {
     int r;
     r = edit_action(e, act);
+    if(r == 0)
+        r = code_action(e, act);
     if(r != 0)
         return r;
     if(act == ACT_QUIT)

@@ -59,4 +59,5 @@ void edit_key(struct editor *e, struct key k);
 void start_sel(struct doc *d, int extend);
 int edit_action(struct editor *e, int act);
 
+int code_action(struct editor *e, int act);
 #endif

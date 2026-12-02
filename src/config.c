@@ -31,6 +31,9 @@ static const char default_config[] =
     "# Files\n"
     "default_eol = lf                     # line ending of new files: lf | crlf\n"
     "line_endings_mixed = keep-majority   # file with both: keep-majority | to-lf | to-crlf\n"
+    "trim_trailing_whitespace = false     # on save\n"
+    "final_newline = false                # on save: make sure the file ends with a newline\n"
+    "backup_on_save = false               # keep the previous version as file~\n"
     "binary_readonly = true               # a file with a 0 byte opens read-only\n"
     "\n"
     "# Project\n"
@@ -77,6 +80,7 @@ static const char default_config[] =
     "# action = key, key...   Keys are modifiers (ctrl, alt, shift) joined with +, then a key name\n"
     "# (enter esc tab backspace delete insert home end pgup pgdn up down left right space comma plus)\n"
     "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
+    "save = ctrl+s\n"
     "quit = ctrl+q\n"
     "undo = ctrl+z\n"
     "redo = ctrl+y\n"
@@ -223,6 +227,9 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},
         {"default_eol", T_CHOICE, &c->default_eol, 0, 0, "lf|crlf"},
         {"line_endings_mixed", T_CHOICE, &c->mixed, 0, 0, "keep-majority|to-lf|to-crlf"},
+        {"trim_trailing_whitespace", T_BOOL, &c->trim, 0, 0, NULL},
+        {"final_newline", T_BOOL, &c->final_newline, 0, 0, NULL},
+        {"backup_on_save", T_BOOL, &c->backup, 0, 0, NULL},
         {"binary_readonly", T_BOOL, &c->binary_readonly, 0, 0, NULL},
         {"show_hidden", T_BOOL, &c->show_hidden, 0, 0, NULL},
         {"ignore", T_STR, &c->ignore, 0, 0, NULL},
