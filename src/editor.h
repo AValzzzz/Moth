@@ -46,12 +46,14 @@ int any_modified(const struct editor *e);
 char *abs_path(const char *path);
 const char *rel_path(const struct editor *e, const char *path);
 const char *errtext(int err);
+void close_doc(struct editor *e, int idx);
 
 int editor_refresh(struct editor *e);
 int scol(const struct editor *e, const char *s, int len, int col);
 int byte_at(const struct editor *e, const char *s, int len, int sc);
 void set_want(struct editor *e);
 
+void draw_tabs(const struct editor *e, struct fbuf *f);
 void draw_status(struct editor *e, struct fbuf *f);
 int draw_message(struct editor *e, struct fbuf *f);
 

@@ -91,7 +91,20 @@ static const char default_config[] =
     "delete_line =\n"
     "duplicate_line = ctrl+d\n"
     "move_line_up = alt+up\n"
-    "move_line_down = alt+down\n";
+    "move_line_down = alt+down\n"
+    "next_buffer =\n"
+    "prev_buffer =\n"
+    "close_buffer = ctrl+w\n"
+    "new_file = ctrl+t\n"
+    "buffer_1 = alt+&\n"
+    "buffer_2 = alt+é\n"
+    "buffer_3 = alt+\"\n"
+    "buffer_4 = alt+'\n"
+    "buffer_5 = alt+(\n"
+    "buffer_6 = alt+-\n"
+    "buffer_7 = alt+è\n"
+    "buffer_8 = alt+_\n"
+    "buffer_9 = alt+ç\n";
 
 enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
 

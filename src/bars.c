@@ -2,6 +2,66 @@
 #include <string.h>
 #include "draw.h"
 
+enum { TAB_NAME = 24 };
+
+static const char *doc_name(const struct doc *d) { return d->path != NULL ? base_name(d->path) : "[no name]"; }
+
+static int tab_width(const struct editor *e, int i)
+{
+    const char *name = doc_name(&e->docs[i]);
+    int w = text_width(name, strlen(name));
+    return 1 + (w < TAB_NAME ? w : TAB_NAME) + 1 + (buffer_modified(e->docs[i].buf) ? 2 : 0) + 2;
+}
+
+static int first_tab(const struct editor *e)
+{
+    int first = e->active, sum = 0;
+    for(int i = e->active; i >= 0; i--) {
+        sum += tab_width(e, i);
+        if(i < e->active && sum > e->cols)
+            break;
+        first = i;
+    }
+    return first;
+}
+
+static void draw_tab(const struct editor *e, struct fbuf *f, int i, int first)
+{
+    const struct doc *d = &e->docs[i];
+    const char *name = doc_name(d);
+    int on = i == e->active, base = on ? COL_TAB : COL_TAB_OFF;
+    put_style(e, f, base, on ? COL_ACCENT : COL_BORDER, -1);
+    fbuf_puts(f, on ? "▎" : first || i == e->active + 1 ? " " : "│");
+    put_style(e, f, base, -1, -1);
+    put_ell(f, name, strlen(name), TAB_NAME);
+    if(buffer_modified(d->buf)) {
+        put_style(e, f, base, COL_WARNING, -1);
+        fbuf_puts(f, " ●");
+    }
+    put_style(e, f, base, on ? -1 : COL_DIM, -1);
+    fbuf_puts(f, " × ");
+}
+
+void draw_tabs(const struct editor *e, struct fbuf *f)
+{
+    int used = 0, first = first_tab(e);
+    for(int i = first; i < e->ndocs; i++) {
+        int w = tab_width(e, i);
+        if(used + w > e->cols) {
+            const char *name = doc_name(&e->docs[i]);
+            put_style(e, f, i == e->active ? COL_TAB : COL_TAB_OFF, -1, -1);
+            used += put_fit(f, " ", 1, e->cols - used);
+            used += put_ell(f, name, strlen(name), e->cols - used);
+            break;
+        }
+        draw_tab(e, f, i, i == first);
+        used += w;
+    }
+    put_style(e, f, COL_TAB_OFF, -1, -1);
+    put_spaces(f, e->cols - used);
+    term_sgr(f, "0");
+}
+
 enum { MAX_SEGS = 16 };
 
 struct seg {

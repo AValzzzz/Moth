@@ -52,7 +52,7 @@ static void layout(struct editor *e)
         digits++;
     e->gut = e->cfg.show_line_numbers ? (digits < 3 ? 3 : digits) + 2 : 0;
     e->textw = e->cols - e->gut < 1 ? 1 : e->cols - e->gut;
-    e->texth = e->rows - 2;
+    e->texth = e->rows - 3;
 }
 
 static void scroll(struct editor *e)
@@ -140,8 +140,10 @@ int editor_refresh(struct editor *e)
     layout(e);
     scroll(e);
     term_hide_cursor(&f);
+    term_move(&f, 0, 0);
+    draw_tabs(e, &f);
     for(int r = 0; r < e->texth; r++) {
-        term_move(&f, r, 0);
+        term_move(&f, 1 + r, 0);
         term_clear_line(&f);
         if(d->top + r < buffer_nlines(d->buf))
             draw_line(e, &f, d, d->top + r);
@@ -155,7 +157,7 @@ int editor_refresh(struct editor *e)
     if(e->prompting)
         term_move(&f, e->rows - 1, w);
     else
-        term_move(&f, d->cur.row - d->top, e->gut + scol(e, s, len, d->cur.col) - d->left);
+        term_move(&f, 1 + d->cur.row - d->top, e->gut + scol(e, s, len, d->cur.col) - d->left);
     if(!e->asking)
         term_show_cursor(&f);
     term_flush(&f);

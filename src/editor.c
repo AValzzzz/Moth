@@ -120,6 +120,28 @@ static void doc_free(struct doc *d)
     free(d->path);
 }
 
+void close_doc(struct editor *e, int idx)
+{
+    struct doc *d = &e->docs[idx];
+    char q[300];
+    snprintf(q, sizeof(q), "%s has unsaved changes. Close anyway? (y/n)",
+             d->path != NULL ? base_name(d->path) : "[no name]");
+    if(buffer_modified(d->buf) && !confirm(e, q))
+        return;
+    doc_free(d);
+    memmove(d, d + 1, (e->ndocs - idx - 1) * sizeof(struct doc));
+    e->ndocs--;
+    if(idx < e->active)
+        e->active--;
+    if(e->active >= e->ndocs)
+        e->active = e->ndocs - 1;
+    if(e->ndocs == 0) {
+        e->active = 0;
+        editor_open(e, NULL, 0);
+    }
+    e->dirty = 1;
+}
+
 static int do_action(struct editor *e, int act)
 {
     int r;
@@ -128,8 +150,25 @@ static int do_action(struct editor *e, int act)
         r = code_action(e, act);
     if(r != 0)
         return r;
-    if(act == ACT_QUIT)
+    if(act >= ACT_BUF1 && act <= ACT_BUF9 && act - ACT_BUF1 < e->ndocs)
+        e->active = act - ACT_BUF1;
+    switch(act) {
+    case ACT_QUIT:
         e->quit = !any_modified(e) || confirm(e, "Unsaved changes. Quit anyway? (y/n)");
+        break;
+    case ACT_NEXTBUF:
+        e->active = (e->active + 1) % e->ndocs;
+        break;
+    case ACT_PREVBUF:
+        e->active = (e->active + e->ndocs - 1) % e->ndocs;
+        break;
+    case ACT_CLOSE:
+        close_doc(e, e->active);
+        break;
+    case ACT_NEWFILE:
+        editor_open(e, NULL, 0);
+        break;
+    }
     return 1;
 }
 
