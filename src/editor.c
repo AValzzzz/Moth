@@ -147,6 +147,8 @@ static int do_action(struct editor *e, int act)
     int r;
     r = edit_action(e, act);
     if(r == 0)
+        r = find_action(e, act);
+    if(r == 0)
         r = code_action(e, act);
     if(r != 0)
         return r;
@@ -204,6 +206,7 @@ void editor_destroy(struct editor *e)
     free(e->docs);
     fbuf_free(&e->clip);
     fbuf_free(&e->paste);
+    fbuf_free(&e->pat);
     config_free(&e->cfg);
     project_close(e->proj);
     free(e);

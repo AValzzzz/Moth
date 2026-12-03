@@ -24,7 +24,7 @@ struct editor {
     int label;
     char hint[120];
     struct project *proj;
-    struct fbuf clip, paste;
+    struct fbuf clip, paste, pat;
     int clip_line;
     int tab_width, use_spaces;
     struct config cfg;
@@ -60,6 +60,9 @@ int draw_message(struct editor *e, struct fbuf *f);
 void edit_key(struct editor *e, struct key k);
 void start_sel(struct doc *d, int extend);
 int edit_action(struct editor *e, int act);
+
+int match_at(struct editor *e, const char *s, int len, int i);
+int find_action(struct editor *e, int act);
 
 int code_action(struct editor *e, int act);
 #endif

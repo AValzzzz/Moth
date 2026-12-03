@@ -75,13 +75,19 @@ static void scroll(struct editor *e)
         d->left = sc - e->textw + 1;
 }
 
-static int over_at(struct doc *d, int row, int i)
+static int over_at(struct editor *e, struct doc *d, int row, const char *s, int len, int i)
 {
     struct pos p = {row, i}, a, z;
-    return sel_range(d, &a, &z) && !lt(p, a) && lt(p, z) ? COL_SELECTION : -1;
+    if(sel_range(d, &a, &z) && !lt(p, a) && lt(p, z))
+        return COL_SELECTION;
+    for(int k = i - e->pat.len + 1 < 0 ? 0 : i - e->pat.len + 1; e->pat.len > 0 && k <= i; k++) {
+        if(match_at(e, s, len, k))
+            return row == d->cur.row && k == d->cur.col ? COL_MATCH_CUR : COL_MATCH;
+    }
+    return -1;
 }
 
-static void draw_line(const struct editor *e, struct fbuf *f, struct doc *d, int row)
+static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
 {
     struct pos a, z;
     int len, sc = 0, right = d->left + e->textw;
@@ -101,7 +107,7 @@ static void draw_line(const struct editor *e, struct fbuf *f, struct doc *d, int
         sc += w;
         if(to <= from)
             continue;
-        nover = over_at(d, row, i);
+        nover = over_at(e, d, row, s, len, i);
         if(nover != over) {
             put_style(e, f, COL_TEXT, nover, -1);
             over = nover;

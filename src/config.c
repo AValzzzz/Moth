@@ -28,6 +28,10 @@ static const char default_config[] =
     "status_left = file\n"
     "status_right = indent eol position\n"
     "\n"
+    "# Search defaults\n"
+    "search_ignore_case = true\n"
+    "search_whole_word = false\n"
+    "\n"
     "# Files\n"
     "default_eol = lf                     # line ending of new files: lf | crlf\n"
     "line_endings_mixed = keep-majority   # file with both: keep-majority | to-lf | to-crlf\n"
@@ -82,6 +86,7 @@ static const char default_config[] =
     "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
     "save = ctrl+s\n"
     "quit = ctrl+q\n"
+    "search = ctrl+f\n"
     "undo = ctrl+z\n"
     "redo = ctrl+y\n"
     "copy = ctrl+c\n"
@@ -238,6 +243,8 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"status_left", T_LIST, &c->status_left, 0, 0, status_items},
         {"status_right", T_LIST, &c->status_right, 0, 0, status_items},
         {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},
+        {"search_ignore_case", T_BOOL, &c->search_icase, 0, 0, NULL},
+        {"search_whole_word", T_BOOL, &c->search_word, 0, 0, NULL},
         {"default_eol", T_CHOICE, &c->default_eol, 0, 0, "lf|crlf"},
         {"line_endings_mixed", T_CHOICE, &c->mixed, 0, 0, "keep-majority|to-lf|to-crlf"},
         {"trim_trailing_whitespace", T_BOOL, &c->trim, 0, 0, NULL},

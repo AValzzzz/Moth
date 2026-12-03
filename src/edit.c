@@ -275,6 +275,7 @@ void edit_key(struct editor *e, struct key k)
         do_backspace(e, k.code == KEY_DELETE);
     } else if(k.code == KEY_ESC) {
         doc(e)->sel = 0;
+        e->pat.len = 0;
     } else if(k.code == KEY_PASTE) {
         normalize_newlines(&e->paste);
         insert_text(e, e->paste.data, e->paste.len, 1);
