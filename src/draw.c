@@ -37,6 +37,12 @@ void put_spaces(struct fbuf *f, int n)
         fbuf_put(f, " ", 1);
 }
 
+void put_hline(struct fbuf *f, int n)
+{
+    for(int i = 0; i < n; i++)
+        fbuf_puts(f, "─");
+}
+
 void put_style(const struct editor *e, struct fbuf *f, int a, int b, int c)
 {
     const int cols[3] = {a, b, c};

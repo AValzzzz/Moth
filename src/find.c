@@ -3,6 +3,8 @@
 #include "editor.h"
 #include "widgets.h"
 
+enum { MAX_LIST = 1000 };
+
 int match_at(struct editor *e, const char *s, int len, int i)
 {
     int pl = e->pat.len;
@@ -89,10 +91,74 @@ static void do_search(struct editor *e)
     d->sel = 0;
 }
 
+static int name_filter(struct nlist *res, char **paths, int n, const char *q)
+{
+    int qlen = strlen(q), slash = 0;
+    char label[1200];
+    while(qlen > 0 && q[qlen - 1] == '/')
+        qlen--;
+    for(int i = 0; i < qlen; i++)
+        slash |= q[i] == '/';
+    for(int pass = 0; pass < 2; pass++) {
+        for(int i = 0; i < n; i++) {
+            const char *name = base_name(paths[i]);
+            int hit = find_icase(slash ? paths[i] : name, q, qlen), dl = name - paths[i] - 1;
+            if(hit < 0 || (!slash && hit == 0) != (pass == 0))
+                continue;
+            if(res->n >= MAX_LIST)
+                return 1;
+            snprintf(label, sizeof(label), "%s\037%.*s", name, dl > 0 ? dl : 0, paths[i]);
+            nlist_add(res, label, paths[i], 0);
+        }
+    }
+    return 0;
+}
+
+struct files {
+    char **rel;
+    int n;
+};
+
+static int files_update(struct editor *e, const char *text, void *ctx, struct nlist *list)
+{
+    struct files *fs = ctx;
+    (void)e;
+    return name_filter(list, fs->rel, fs->n, text);
+}
+
+static void do_open_file(struct editor *e)
+{
+    struct files fs = {NULL, 0};
+    struct fbuf t = {NULL, 0, 0};
+    struct finder fd = {"Open file", "open", files_update, 0, 0, 0, &fs, {NULL, 0, 0}};
+    char **files;
+    int pick;
+    project_invalidate(e->proj);
+    files = project_files(e->proj, &fs.n);
+    if(files == NULL || fs.n == 0) {
+        editor_msg(e, files == NULL ? "cannot list the project files" : "no files");
+        return;
+    }
+    fs.rel = xrealloc(NULL, fs.n * sizeof(char *));
+    for(int i = 0; i < fs.n; i++)
+        fs.rel[i] = (char *)rel_path(e, files[i]);
+    project_sort(fs.rel, fs.n);
+    pick = finder(e, &fd, &t);
+    if(pick >= 0) {
+        char *path = abs_path(fd.list.a[pick].val);
+        editor_open(e, path, 0);
+        free(path);
+    }
+    nlist_free(&fd.list);
+    free(fs.rel);
+    fbuf_free(&t);
+}
+
 int find_action(struct editor *e, int act)
 {
     switch(act) {
     case ACT_SEARCH: do_search(e); return 1;
+    case ACT_OPENFILE: do_open_file(e); return 1;
     }
     return 0;
 }
