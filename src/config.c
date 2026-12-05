@@ -87,6 +87,7 @@ static const char default_config[] =
     "save = ctrl+s\n"
     "quit = ctrl+q\n"
     "search = ctrl+f\n"
+    "search_project = alt+f\n"
     "undo = ctrl+z\n"
     "redo = ctrl+y\n"
     "copy = ctrl+c\n"

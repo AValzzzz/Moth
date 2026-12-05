@@ -91,6 +91,58 @@ static void do_search(struct editor *e)
     d->sel = 0;
 }
 
+struct psearch {
+    struct editor *e;
+    struct nlist *list;
+};
+
+static int psearch_visit(const char *path, void *ctx)
+{
+    struct psearch *ps = ctx;
+    struct buffer *b = buffer_create();
+    if(fileio_load(b, path, &ps->e->fo) == 0) {
+        for(int r = 0; r < buffer_nlines(b) && ps->list->n < MAX_LIST; r++) {
+            int len, i = 0, k, n;
+            const char *s = buffer_line(b, r, &len);
+            char label[700];
+            while(i < len && !match_at(ps->e, s, len, i))
+                i++;
+            if(i == len)
+                continue;
+            for(n = 0, k = skip_blanks(s, 0, len); k < len && n < 200; k++)
+                label[n++] = (unsigned char)s[k] < 32 ? ' ' : s[k];
+            snprintf(label + n, sizeof(label) - n, "\037%.400s:%d", rel_path(ps->e, path), r + 1);
+            nlist_add(ps->list, label, path, r + 1);
+        }
+    }
+    buffer_destroy(b);
+    return ps->list->n >= MAX_LIST;
+}
+
+static int psearch_update(struct editor *e, const char *text, void *ctx, struct nlist *list)
+{
+    struct psearch ps = {e, list};
+    (void)ctx;
+    if(text[0] != 0 && project_walk(e->proj, psearch_visit, &ps) < 0) {
+        editor_msg(e, "cannot list the project files");
+        return -1;
+    }
+    return list->n >= MAX_LIST;
+}
+
+static void do_psearch(struct editor *e)
+{
+    struct finder fd = {"Find in project", "open", psearch_update, 0, 1, 0, NULL, {NULL, 0, 0}};
+    int pick;
+    project_invalidate(e->proj);
+    pick = finder(e, &fd, &e->pat);
+    if(pick >= 0)
+        editor_open(e, fd.list.a[pick].val, fd.list.a[pick].line);
+    else
+        e->pat.len = 0;
+    nlist_free(&fd.list);
+}
+
 static int name_filter(struct nlist *res, char **paths, int n, const char *q)
 {
     int qlen = strlen(q), slash = 0;
@@ -158,6 +210,7 @@ int find_action(struct editor *e, int act)
 {
     switch(act) {
     case ACT_SEARCH: do_search(e); return 1;
+    case ACT_PSEARCH: do_psearch(e); return 1;
     case ACT_OPENFILE: do_open_file(e); return 1;
     }
     return 0;
