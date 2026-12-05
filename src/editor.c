@@ -114,6 +114,11 @@ static void load_config(struct editor *e)
         buffer_set_limit(e->docs[i].buf, c.undo_limit);
 }
 
+void editor_reload(struct editor *e)
+{
+    load_config(e);
+}
+
 static void doc_free(struct doc *d)
 {
     buffer_destroy(d->buf);

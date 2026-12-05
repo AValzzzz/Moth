@@ -143,7 +143,17 @@ static void do_psearch(struct editor *e)
     nlist_free(&fd.list);
 }
 
-static int name_filter(struct nlist *res, char **paths, int n, const char *q)
+static int has_hidden(const char *p)
+{
+    for(int start = 1; *p != 0; p++) {
+        if(start && *p == '.')
+            return 1;
+        start = *p == '/';
+    }
+    return 0;
+}
+
+static int name_filter(struct nlist *res, char **paths, int n, const char *q, int hidden)
 {
     int qlen = strlen(q), slash = 0;
     char label[1200];
@@ -155,7 +165,7 @@ static int name_filter(struct nlist *res, char **paths, int n, const char *q)
         for(int i = 0; i < n; i++) {
             const char *name = base_name(paths[i]);
             int hit = find_icase(slash ? paths[i] : name, q, qlen), dl = name - paths[i] - 1;
-            if(hit < 0 || (!slash && hit == 0) != (pass == 0))
+            if((hidden && has_hidden(paths[i])) || hit < 0 || (!slash && hit == 0) != (pass == 0))
                 continue;
             if(res->n >= MAX_LIST)
                 return 1;
@@ -164,6 +174,73 @@ static int name_filter(struct nlist *res, char **paths, int n, const char *q)
         }
     }
     return 0;
+}
+
+struct dirs {
+    struct dirlist list;
+    int root;
+};
+
+static int dirs_update(struct editor *e, const char *t, void *ctx, struct nlist *list)
+{
+    struct dirs *ds = ctx;
+    int pathmode = t[0] == '/' || t[0] == '.', blen = pathmode ? last_index(t, '/') + 1 : 0;
+    if(!dirlist_has(&ds->list, t, blen)) {
+        if(dirlist_load(&ds->list, t, blen) < 0) {
+            editor_msg(e, "cannot list the directories");
+            return -1;
+        }
+    }
+    if(ds->root && !pathmode && t[0] == 0)
+        nlist_add(list, ".\037this folder", ".", 0);
+    for(int i = 0; pathmode && i < ds->list.n; i++) {
+        if(find_icase(ds->list.paths[i] + blen, t + blen, strlen(t + blen)) >= 0)
+            nlist_add(list, ds->list.paths[i], ds->list.paths[i], 0);
+    }
+    return pathmode ? 0 : name_filter(list, ds->list.paths, ds->list.n, t, 1);
+}
+
+static char *pick_dir(struct editor *e, const char *title, const char *verb, int root)
+{
+    struct dirs ds = {{NULL, NULL, NULL, 0}, root};
+    struct fbuf t = {NULL, 0, 0};
+    struct finder fd = {title, verb, dirs_update, 1, 0, 0, &ds, {NULL, 0, 0}};
+    int pick = finder(e, &fd, &t);
+    char *r = pick >= 0 ? str_dup(fd.list.a[pick].val) : NULL;
+    dirlist_free(&ds.list);
+    nlist_free(&fd.list);
+    fbuf_free(&t);
+    return r;
+}
+
+int name_taken(const struct editor *e, const char *path)
+{
+    for(int i = 0; i < e->ndocs; i++) {
+        if(i != e->active && e->docs[i].path != NULL && strcmp(e->docs[i].path, path) == 0)
+            return 1;
+    }
+    return fs_test("-e", path);
+}
+
+char *choose_save_path(struct editor *e)
+{
+    struct fbuf t = {NULL, 0, 0};
+    char *dir = pick_dir(e, "Save in folder", "choose", 1), *r = NULL;
+    const char *label = "File name: ";
+    while(dir != NULL && r == NULL && prompt(e, label, &t, NULL, NULL) && t.len > 0) {
+        const char *name = prompt_cstr(&t);
+        char *joined = path_join(dir, name);
+        r = abs_path(name[0] == '/' || strcmp(dir, ".") == 0 ? name : joined);
+        free(joined);
+        if(name_taken(e, r)) {
+            free(r);
+            r = NULL;
+            label = "This name is already used. File name: ";
+        }
+    }
+    fbuf_free(&t);
+    free(dir);
+    return r;
 }
 
 struct files {
@@ -175,7 +252,7 @@ static int files_update(struct editor *e, const char *text, void *ctx, struct nl
 {
     struct files *fs = ctx;
     (void)e;
-    return name_filter(list, fs->rel, fs->n, text);
+    return name_filter(list, fs->rel, fs->n, text, 0);
 }
 
 static void do_open_file(struct editor *e)
@@ -206,12 +283,30 @@ static void do_open_file(struct editor *e)
     fbuf_free(&t);
 }
 
+static void do_open_project(struct editor *e)
+{
+    struct project *np;
+    char *dir = pick_dir(e, "Open project", "open", 0);
+    if(dir != NULL && (!any_modified(e) || confirm(e, "Unsaved changes. Open project anyway? (y/n)"))) {
+        np = project_open(dir);
+        if(np == NULL) {
+            editor_msg(e, "cannot open the project");
+        } else {
+            project_close(e->proj);
+            e->proj = np;
+            editor_reload(e);
+        }
+    }
+    free(dir);
+}
+
 int find_action(struct editor *e, int act)
 {
     switch(act) {
     case ACT_SEARCH: do_search(e); return 1;
     case ACT_PSEARCH: do_psearch(e); return 1;
     case ACT_OPENFILE: do_open_file(e); return 1;
+    case ACT_OPENPROJ: do_open_project(e); return 1;
     }
     return 0;
 }

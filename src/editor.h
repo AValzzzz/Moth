@@ -36,6 +36,7 @@ void editor_destroy(struct editor *e);
 void editor_open(struct editor *e, const char *path, int line);
 void editor_run(struct editor *e);
 void editor_msg(struct editor *e, const char *s);
+void editor_reload(struct editor *e);
 struct doc *doc(struct editor *e);
 int readonly(struct editor *e);
 int lt(struct pos a, struct pos b);
@@ -62,6 +63,8 @@ void start_sel(struct doc *d, int extend);
 int edit_action(struct editor *e, int act);
 
 int match_at(struct editor *e, const char *s, int len, int i);
+char *choose_save_path(struct editor *e);
+int name_taken(const struct editor *e, const char *path);
 int find_action(struct editor *e, int act);
 
 int code_action(struct editor *e, int act);

@@ -99,6 +99,7 @@ static const char default_config[] =
     "move_line_up = alt+up\n"
     "move_line_down = alt+down\n"
     "open_file = ctrl+e\n"
+    "open_project = ctrl+r\n"
     "next_buffer =\n"
     "prev_buffer =\n"
     "close_buffer = ctrl+w\n"

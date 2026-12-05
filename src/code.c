@@ -4,20 +4,6 @@
 #include "editor.h"
 #include "widgets.h"
 
-static char *choose_save_path(struct editor *e)
-{
-    struct fbuf t = {NULL, 0, 0};
-    char *r = NULL;
-    if(prompt(e, "File name: ", &t, NULL, NULL) && t.len > 0)
-        r = abs_path(prompt_cstr(&t));
-    if(r != NULL && fs_test("-e", r) && !confirm(e, "This file exists. Overwrite? (y/n)")) {
-        free(r);
-        r = NULL;
-    }
-    fbuf_free(&t);
-    return r;
-}
-
 static void do_save(struct editor *e)
 {
     struct doc *d = doc(e);
