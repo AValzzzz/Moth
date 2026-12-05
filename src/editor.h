@@ -6,6 +6,8 @@
 #include "project.h"
 #include "term.h"
 
+enum focus { FOCUS_EDITOR, FOCUS_TREE };
+
 struct doc {
     struct buffer *buf;
     char *path;
@@ -14,11 +16,17 @@ struct doc {
     int top, left;
 };
 
+struct tvis {
+    struct node *n;
+    int depth;
+};
+
 struct editor {
     struct doc *docs;
     int ndocs, cap, active;
     int rows, cols, dirty, quit;
-    int gut, textw, texth;
+    int tw, gut, textw, texth;
+    enum focus focus;
     char msg[512];
     int prompting, asking;
     int label;
@@ -26,7 +34,10 @@ struct editor {
     struct project *proj;
     struct fbuf clip, paste, pat;
     int clip_line;
+    int tree_visible;
     int tab_width, use_spaces;
+    struct tvis *vis;
+    int nvis, tcap, tsel, tscroll;
     struct config cfg;
     struct fileopts fo;
 };

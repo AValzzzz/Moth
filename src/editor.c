@@ -3,6 +3,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "editor.h"
+#include "tree.h"
 #include "widgets.h"
 
 char *abs_path(const char *path)
@@ -117,6 +118,8 @@ static void load_config(struct editor *e)
 void editor_reload(struct editor *e)
 {
     load_config(e);
+    e->proj->tree->loaded = 0;
+    tree_init(e);
 }
 
 static void doc_free(struct doc *d)
@@ -163,6 +166,12 @@ static int do_action(struct editor *e, int act)
     case ACT_QUIT:
         e->quit = !any_modified(e) || confirm(e, "Unsaved changes. Quit anyway? (y/n)");
         break;
+    case ACT_TREE:
+        e->tree_visible = !(e->tree_visible && e->focus == FOCUS_TREE);
+        e->focus = e->tree_visible ? FOCUS_TREE : FOCUS_EDITOR;
+        if(e->tree_visible)
+            tree_reload(e);
+        break;
     case ACT_NEXTBUF:
         e->active = (e->active + 1) % e->ndocs;
         break;
@@ -187,6 +196,8 @@ static void handle_key(struct editor *e, struct key k)
         return;
     if(act != ACT_NONE)
         do_action(e, act);
+    else if(e->focus == FOCUS_TREE)
+        tree_key(e, k);
     else
         edit_key(e, k);
     if(e->quit)
@@ -212,6 +223,7 @@ void editor_destroy(struct editor *e)
     fbuf_free(&e->clip);
     fbuf_free(&e->paste);
     fbuf_free(&e->pat);
+    free(e->vis);
     config_free(&e->cfg);
     project_close(e->proj);
     free(e);
@@ -263,6 +275,7 @@ void editor_run(struct editor *e)
 {
     if(e->ndocs == 0)
         editor_open(e, NULL, 0);
+    tree_init(e);
     if(term_enable_raw() < 0) {
         fprintf(stderr, "oki: standard input is not a terminal\n");
         return;

@@ -2,13 +2,15 @@
 #include <stdio.h>
 #include <string.h>
 #include "editor.h"
+#include "tree.h"
 #include "widgets.h"
 
 static void do_save(struct editor *e)
 {
     struct doc *d = doc(e);
     const char *rel;
-    if(d->path == NULL)
+    int named = d->path == NULL;
+    if(named)
         d->path = choose_save_path(e);
     if(d->path == NULL)
         return;
@@ -20,6 +22,8 @@ static void do_save(struct editor *e)
     } else {
         snprintf(e->msg, sizeof(e->msg), "Saved %s", rel);
         project_invalidate(e->proj);
+        if(e->tree_visible && named)
+            tree_reload(e);
     }
 }
 

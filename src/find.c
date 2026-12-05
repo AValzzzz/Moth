@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "editor.h"
+#include "tree.h"
 #include "widgets.h"
 
 enum { MAX_LIST = 1000 };

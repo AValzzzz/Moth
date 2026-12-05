@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "draw.h"
+#include "tree.h"
 
 int scol(const struct editor *e, const char *s, int len, int col)
 {
@@ -48,10 +49,13 @@ static int margin(struct editor *e)
 static void layout(struct editor *e)
 {
     int digits = 1;
+    e->tw = e->tree_visible ? e->cfg.tree_width : 0;
+    if(e->tw > e->cols / 2)
+        e->tw = e->cols / 2;
     for(int v = buffer_nlines(doc(e)->buf); v >= 10; v /= 10)
         digits++;
     e->gut = e->cfg.show_line_numbers ? (digits < 3 ? 3 : digits) + 2 : 0;
-    e->textw = e->cols - e->gut < 1 ? 1 : e->cols - e->gut;
+    e->textw = e->cols - e->tw - e->gut < 1 ? 1 : e->cols - e->tw - e->gut;
     e->texth = e->rows - 3;
 }
 
@@ -98,7 +102,7 @@ static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
         char num[24];
         int n = snprintf(num, sizeof(num), "%*d  ", e->gut - 2, row + 1);
         put_style(e, f, COL_GUTTER, -1, -1);
-        put_fit(f, num, n, e->cols);
+        put_fit(f, num, n, e->cols - e->tw);
     }
     put_style(e, f, COL_TEXT, -1, -1);
     for(int i = 0; i < len && sc < right; i = next_cp(s, len, i)) {
@@ -151,6 +155,8 @@ int editor_refresh(struct editor *e)
     for(int r = 0; r < e->texth; r++) {
         term_move(&f, 1 + r, 0);
         term_clear_line(&f);
+        if(e->tw > 0)
+            tree_draw(e, &f, r, e->tw);
         if(d->top + r < buffer_nlines(d->buf))
             draw_line(e, &f, d, d->top + r);
     }
@@ -162,9 +168,9 @@ int editor_refresh(struct editor *e)
     s = buffer_line(d->buf, d->cur.row, &len);
     if(e->prompting)
         term_move(&f, e->rows - 1, w);
-    else
-        term_move(&f, 1 + d->cur.row - d->top, e->gut + scol(e, s, len, d->cur.col) - d->left);
-    if(!e->asking)
+    else if(e->focus == FOCUS_EDITOR)
+        term_move(&f, 1 + d->cur.row - d->top, e->tw + e->gut + scol(e, s, len, d->cur.col) - d->left);
+    if(e->prompting || (e->focus == FOCUS_EDITOR && !e->asking))
         term_show_cursor(&f);
     term_flush(&f);
     fbuf_free(&f);

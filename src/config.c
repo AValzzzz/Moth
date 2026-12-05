@@ -40,7 +40,8 @@ static const char default_config[] =
     "backup_on_save = false               # keep the previous version as file~\n"
     "binary_readonly = true               # a file with a 0 byte opens read-only\n"
     "\n"
-    "# Project\n"
+    "# Project tree and search\n"
+    "tree_width = 28                      # 8-80\n"
     "show_hidden = false                  # show names starting with a dot\n"
     "ignore = .git node_modules build *.o # names to skip; \"*x\" = names ending with x\n"
     "\n"
@@ -98,6 +99,7 @@ static const char default_config[] =
     "duplicate_line = ctrl+d\n"
     "move_line_up = alt+up\n"
     "move_line_down = alt+down\n"
+    "toggle_tree = alt+e\n"
     "open_file = ctrl+e\n"
     "open_project = ctrl+r\n"
     "next_buffer =\n"
@@ -254,6 +256,7 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"final_newline", T_BOOL, &c->final_newline, 0, 0, NULL},
         {"backup_on_save", T_BOOL, &c->backup, 0, 0, NULL},
         {"binary_readonly", T_BOOL, &c->binary_readonly, 0, 0, NULL},
+        {"tree_width", T_INT, &c->tree_width, 8, 80, NULL},
         {"show_hidden", T_BOOL, &c->show_hidden, 0, 0, NULL},
         {"ignore", T_STR, &c->ignore, 0, 0, NULL},
         {NULL, 0, NULL, 0, 0, NULL}
