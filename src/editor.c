@@ -151,9 +151,30 @@ void close_doc(struct editor *e, int idx)
     e->dirty = 1;
 }
 
+static int palette(struct editor *e)
+{
+    char *items[NACT];
+    int acts[NACT], n = 0, r;
+    for(int act = 1; act < NACT; act++) {
+        char key[40], label[120];
+        if(act == ACT_PALETTE || act - ACT_BUF1 >= e->ndocs)
+            continue;
+        keys_text(&e->cfg.keys, act, key, sizeof(key));
+        snprintf(label, sizeof(label), "%s\037%s", action_label(act), key);
+        acts[n] = act;
+        items[n++] = str_dup(label);
+    }
+    r = picker(e, "Commands", "run", items, n);
+    for(int i = 0; i < n; i++)
+        free(items[i]);
+    return r >= 0 ? acts[r] : ACT_NONE;
+}
+
 static int do_action(struct editor *e, int act)
 {
     int r;
+    if(act == ACT_PALETTE)
+        act = palette(e);
     r = edit_action(e, act);
     if(r == 0)
         r = find_action(e, act);

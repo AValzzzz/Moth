@@ -26,10 +26,10 @@ static const char default_config[] =
     "undo_limit = 10000            # undo steps kept per buffer\n"
     "\n"
     "# Interface\n"
-    "# status bar items: file indent eol position lines\n"
+    "# status bar items: file indent eol position lines help\n"
     "# in a narrow window the first items of status_right disappear first\n"
     "status_left = file\n"
-    "status_right = indent eol position\n"
+    "status_right = help indent eol position\n"
     "\n"
     "# Search defaults\n"
     "search_ignore_case = true\n"
@@ -88,6 +88,7 @@ static const char default_config[] =
     "# action = key, key...   Keys are modifiers (ctrl, alt, shift) joined with +, then a key name\n"
     "# (enter esc tab backspace delete insert home end pgup pgdn up down left right space comma plus)\n"
     "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
+    "command_palette = ctrl+p       # every action with its key, type to filter\n"
     "save = ctrl+s\n"
     "quit = ctrl+q\n"
     "search = ctrl+f\n"
@@ -121,7 +122,7 @@ static const char default_config[] =
 
 enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
 
-static const char status_items[] = "file indent eol position lines";
+static const char status_items[] = "file indent eol position lines help";
 enum { SEC_GLOBAL, SEC_KEYS, SEC_COLORS, SEC_UNKNOWN };
 
 struct opt {

@@ -309,3 +309,31 @@ int finder(struct editor *e, struct finder *fd, struct fbuf *text)
     e->dirty = 1;
     return result < 0 ? -1 : result;
 }
+
+struct pick {
+    char **items;
+    int n;
+};
+
+static int pick_update(struct editor *e, const char *text, void *ctx, struct nlist *list)
+{
+    const struct pick *p = ctx;
+    (void)e;
+    for(int i = 0; i < p->n; i++) {
+        if(find_icase(p->items[i], text, strlen(text)) >= 0)
+            nlist_add(list, p->items[i], NULL, i);
+    }
+    return 0;
+}
+
+int picker(struct editor *e, const char *title, const char *verb, char **items, int n)
+{
+    struct pick p = {items, n};
+    struct finder fd = {title, verb, pick_update, 0, 0, n, &p, {NULL, 0, 0}};
+    struct fbuf t = {NULL, 0, 0};
+    int r = finder(e, &fd, &t);
+    r = r >= 0 ? fd.list.a[r].line : -1;
+    nlist_free(&fd.list);
+    fbuf_free(&t);
+    return r;
+}

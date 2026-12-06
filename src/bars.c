@@ -86,6 +86,7 @@ struct seg {
 static int make_seg(struct editor *e, const char *s, int n, struct seg *g)
 {
     const struct doc *d = doc(e);
+    char key[40];
     int len, size = sizeof(g->text);
     const char *line = buffer_line(d->buf, d->cur.row, &len);
     g->text[0] = 0;
@@ -103,6 +104,9 @@ static int make_seg(struct editor *e, const char *s, int n, struct seg *g)
         g->color = COL_TEXT;
     } else if(in_list("lines", s, n)) {
         snprintf(g->text, size, "%d lines", buffer_nlines(d->buf));
+    } else if(in_list("help", s, n) && keys_text(&e->cfg.keys, ACT_PALETTE, key, sizeof(key))) {
+        snprintf(g->text, size, "%s Commands", key);
+        g->color = COL_DIM;
     }
     return g->text[0] != 0;
 }

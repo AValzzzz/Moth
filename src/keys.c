@@ -2,12 +2,44 @@
 #include <string.h>
 #include "keys.h"
 
-static const char *action_names[NACT] = {
-    "", "save", "save_as", "quit", "search", "search_project", "undo", "redo", "copy", "cut", "paste",
-    "select_all", "delete_line", "duplicate_line", "move_line_up", "move_line_down", "toggle_tree",
-    "open_project", "open_file", "next_buffer", "prev_buffer", "format", "close_buffer", "new_file",
-    "command_palette", "toggle_help_bar", "buffer_1", "buffer_2", "buffer_3", "buffer_4", "buffer_5",
-    "buffer_6", "buffer_7", "buffer_8", "buffer_9"
+static const struct {
+    const char *name, *label;
+} actions[NACT] = {
+    {"", ""},
+    {"save", "Save"},
+    {"save_as", "Rename file"},
+    {"quit", "Quit"},
+    {"search", "Find in file"},
+    {"search_project", "Find in project"},
+    {"undo", "Undo"},
+    {"redo", "Redo"},
+    {"copy", "Copy"},
+    {"cut", "Cut selection or line"},
+    {"paste", "Paste"},
+    {"select_all", "Select all"},
+    {"delete_line", "Delete line"},
+    {"duplicate_line", "Duplicate line"},
+    {"move_line_up", "Move line up"},
+    {"move_line_down", "Move line down"},
+    {"toggle_tree", "Show or hide the file tree"},
+    {"open_project", "Open project"},
+    {"open_file", "Open file"},
+    {"next_buffer", "Next tab"},
+    {"prev_buffer", "Previous tab"},
+    {"format", "Format file"},
+    {"close_buffer", "Close tab"},
+    {"new_file", "New file"},
+    {"command_palette", "Command palette"},
+    {"toggle_help_bar", "Show or hide the shortcut bar"},
+    {"buffer_1", "Go to tab 1"},
+    {"buffer_2", "Go to tab 2"},
+    {"buffer_3", "Go to tab 3"},
+    {"buffer_4", "Go to tab 4"},
+    {"buffer_5", "Go to tab 5"},
+    {"buffer_6", "Go to tab 6"},
+    {"buffer_7", "Go to tab 7"},
+    {"buffer_8", "Go to tab 8"},
+    {"buffer_9", "Go to tab 9"}
 };
 
 static const struct {
@@ -81,11 +113,13 @@ int key_parse(const char *s, struct key *k)
 int action_from_name(const char *name)
 {
     for(int i = 1; i < NACT; i++) {
-        if(strcmp(action_names[i], name) == 0)
+        if(strcmp(actions[i].name, name) == 0)
             return i;
     }
     return ACT_NONE;
 }
+
+const char *action_label(int act) { return actions[act].label; }
 
 static struct binding *find(const struct keymap *m, int code, int mods)
 {

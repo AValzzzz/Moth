@@ -31,4 +31,5 @@ struct finder {
     struct nlist list;
 };
 int finder(struct editor *e, struct finder *fd, struct fbuf *text);
+int picker(struct editor *e, const char *title, const char *verb, char **items, int n);
 #endif

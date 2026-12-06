@@ -22,6 +22,7 @@ struct keymap {
 
 int key_parse(const char *s, struct key *k);
 int action_from_name(const char *name);
+const char *action_label(int act);
 
 void keys_bind(struct keymap *m, int code, int mods, int act);
 void keys_unbind(struct keymap *m, int act);
