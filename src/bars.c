@@ -25,6 +25,20 @@ static int first_tab(const struct editor *e)
     return first;
 }
 
+int tab_at(const struct editor *e, int x, int *close)
+{
+    int used = 0;
+    for(int i = first_tab(e); i < e->ndocs && used < e->cols; i++) {
+        int w = tab_width(e, i);
+        if(x >= used && x < used + w) {
+            *close = x >= used + w - 3;
+            return i;
+        }
+        used += w;
+    }
+    return -1;
+}
+
 static void draw_tab(const struct editor *e, struct fbuf *f, int i, int first)
 {
     const struct doc *d = &e->docs[i];

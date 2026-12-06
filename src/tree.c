@@ -101,3 +101,28 @@ void tree_draw(struct editor *e, struct fbuf *f, int r, int width)
     fbuf_puts(f, "│");
     term_sgr(f, "0");
 }
+
+void tree_click(struct editor *e, int r)
+{
+    if(r < 0 || e->tscroll + r >= e->nvis)
+        return;
+    e->tsel = e->tscroll + r;
+    e->focus = FOCUS_TREE;
+    activate(e, &e->vis[e->tsel], 1);
+    rebuild(e);
+}
+
+void tree_wheel(struct editor *e, int dir)
+{
+    int h = e->texth < 1 ? 1 : e->texth, max = e->nvis - h < 0 ? 0 : e->nvis - h;
+    e->tscroll += 3 * dir;
+    if(e->tscroll > max)
+        e->tscroll = max;
+    if(e->tscroll < 0)
+        e->tscroll = 0;
+    if(e->tsel < e->tscroll)
+        e->tsel = e->tscroll;
+    if(e->tsel > e->tscroll + h - 1)
+        e->tsel = e->tscroll + h - 1;
+    rebuild(e);
+}

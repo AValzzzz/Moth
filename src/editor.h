@@ -40,6 +40,7 @@ struct editor {
     int nvis, tcap, tsel, tscroll;
     struct config cfg;
     struct fileopts fo;
+    int mdrag;
 };
 
 struct editor *editor_create(struct project *p);
@@ -64,8 +65,10 @@ int editor_refresh(struct editor *e);
 int scol(const struct editor *e, const char *s, int len, int col);
 int byte_at(const struct editor *e, const char *s, int len, int sc);
 void set_want(struct editor *e);
+void do_mouse(struct editor *e, struct key k);
 
 void draw_tabs(const struct editor *e, struct fbuf *f);
+int tab_at(const struct editor *e, int x, int *close);
 void draw_status(struct editor *e, struct fbuf *f);
 int draw_message(struct editor *e, struct fbuf *f);
 

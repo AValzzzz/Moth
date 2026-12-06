@@ -232,6 +232,20 @@ static void finder_draw(const struct editor *e, struct fbuf *f, const struct fin
     term_flush(f);
 }
 
+static int finder_mouse(const struct editor *e, const struct finder *fd, int top, int *sel)
+{
+    struct box b = finder_box(e, fd);
+    struct mouse m = term_mouse();
+    int i = top + m.y - b.y - 3;
+    if(m.btn >= 64)
+        *sel += m.btn == 65 ? 1 : m.btn == 64 ? -1 : 0;
+    if(m.btn != 0 || !m.down || m.drag)
+        return -2;
+    if(m.x < b.x || m.x >= b.x + b.w || m.y < b.y || m.y >= b.y + b.h)
+        return -1;
+    return m.y >= b.y + 3 && m.y < b.y + 3 + b.vis && i < fd->list.n ? i : -2;
+}
+
 int finder(struct editor *e, struct finder *fd, struct fbuf *text)
 {
     struct fbuf f = {NULL, 0, 0};
@@ -263,10 +277,12 @@ int finder(struct editor *e, struct finder *fd, struct fbuf *text)
         }
         k = term_read_key(&e->paste);
         idle = k.code == KEY_NONE;
-        if(idle || k.code == KEY_MOUSE)
+        if(idle)
             continue;
         redraw = 1;
-        if(k.code == KEY_ESC) {
+        if(k.code == KEY_MOUSE) {
+            result = finder_mouse(e, fd, top, &sel);
+        } else if(k.code == KEY_ESC) {
             result = -1;
         } else if(k.code == KEY_ENTER) {
             if(stale && fd->lazy)

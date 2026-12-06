@@ -147,6 +147,7 @@ void close_doc(struct editor *e, int idx)
         e->active = 0;
         editor_open(e, NULL, 0);
     }
+    e->mdrag = 0;
     e->dirty = 1;
 }
 
@@ -192,8 +193,10 @@ static void handle_key(struct editor *e, struct key k)
 {
     int act = keys_lookup(&e->cfg.keys, k.code, k.mods);
     e->dirty = 1;
-    if(k.code == KEY_MOUSE)
+    if(k.code == KEY_MOUSE) {
+        do_mouse(e, k);
         return;
+    }
     if(act != ACT_NONE)
         do_action(e, act);
     else if(e->focus == FOCUS_TREE)

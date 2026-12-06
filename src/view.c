@@ -176,3 +176,76 @@ int editor_refresh(struct editor *e)
     fbuf_free(&f);
     return 1;
 }
+
+static struct pos pos_at(struct editor *e, int x, int y)
+{
+    const struct doc *d = doc(e);
+    struct pos p = {d->top + y - 1, 0};
+    int len;
+    const char *s;
+    clamp_pos(d->buf, &p);
+    s = buffer_line(d->buf, p.row, &len);
+    p.col = byte_at(e, s, len, x - e->tw - e->gut + d->left);
+    return p;
+}
+
+static void wheel(struct editor *e, int dir)
+{
+    struct doc *d = doc(e);
+    int n = buffer_nlines(d->buf), m = margin(e), lo, hi, r = d->cur.row, len;
+    d->top += 3 * dir;
+    if(d->top > n - 1)
+        d->top = n - 1;
+    if(d->top < 0)
+        d->top = 0;
+    lo = d->top == 0 ? 0 : d->top + m;
+    hi = d->top + e->texth - 1 - m;
+    if(hi > n - 1)
+        hi = n - 1;
+    if(lo > n - 1)
+        lo = n - 1;
+    if(hi < lo)
+        hi = lo;
+    r = r < lo ? lo : r > hi ? hi : r;
+    if(r != d->cur.row) {
+        const char *s = buffer_line(d->buf, r, &len);
+        d->cur.row = r;
+        d->cur.col = byte_at(e, s, len, d->want);
+    }
+}
+
+void do_mouse(struct editor *e, struct key k)
+{
+    struct mouse m = term_mouse();
+    struct doc *d = doc(e);
+    if(m.btn >= 64) {
+        if(e->tw > 0 && m.x < e->tw)
+            tree_wheel(e, m.btn == 65 ? 1 : -1);
+        else
+            wheel(e, m.btn == 65 ? 1 : -1);
+    } else if(!m.down) {
+        e->mdrag = 0;
+    } else if(m.drag) {
+        if(e->mdrag && m.btn == 0) {
+            d->sel = 1;
+            d->cur = pos_at(e, m.x, m.y);
+            set_want(e);
+        }
+    } else if(m.y == 0) {
+        int close = 0, idx = tab_at(e, m.x, &close);
+        if(idx >= 0 && (m.btn == 1 || (m.btn == 0 && close)))
+            close_doc(e, idx);
+        else if(idx >= 0 && m.btn == 0)
+            e->active = idx;
+    } else if(m.btn == 0 && m.y <= e->texth && e->tw > 0 && m.x < e->tw) {
+        tree_click(e, m.y - 1);
+    } else if(m.btn == 0 && m.y <= e->texth) {
+        start_sel(d, k.mods & MOD_SHIFT);
+        d->cur = pos_at(e, m.x, m.y);
+        if(!(k.mods & MOD_SHIFT))
+            d->anchor = d->cur;
+        e->focus = FOCUS_EDITOR;
+        e->mdrag = 1;
+        set_want(e);
+    }
+}
