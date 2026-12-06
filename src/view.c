@@ -56,7 +56,8 @@ static void layout(struct editor *e)
         digits++;
     e->gut = e->cfg.show_line_numbers ? (digits < 3 ? 3 : digits) + 2 : 0;
     e->textw = e->cols - e->tw - e->gut < 1 ? 1 : e->cols - e->tw - e->gut;
-    e->texth = e->rows - 3;
+    e->helph = e->show_help && e->rows >= 12 ? HELP_ROWS : 0;
+    e->texth = e->rows - 3 - e->helph;
 }
 
 static void scroll(struct editor *e)
@@ -212,14 +213,16 @@ int editor_refresh(struct editor *e)
         if(d->top + r < buffer_nlines(d->buf))
             draw_line(e, &f, d, d->top + r);
     }
-    term_move(&f, e->rows - 2, 0);
+    term_move(&f, e->rows - 2 - e->helph, 0);
     draw_status(e, &f);
-    term_move(&f, e->rows - 1, 0);
+    term_move(&f, e->rows - 1 - e->helph, 0);
     term_clear_line(&f);
     w = draw_message(e, &f);
+    if(e->helph > 0)
+        draw_help(e, &f, e->rows - e->helph);
     s = buffer_line(d->buf, d->cur.row, &len);
     if(e->prompting)
-        term_move(&f, e->rows - 1, w);
+        term_move(&f, e->rows - 1 - e->helph, w);
     else if(e->focus == FOCUS_EDITOR)
         term_move(&f, 1 + d->cur.row - d->top, e->tw + e->gut + scol(e, s, len, d->cur.col) - d->left);
     if(e->prompting || (e->focus == FOCUS_EDITOR && !e->asking))

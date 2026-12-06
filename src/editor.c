@@ -101,6 +101,7 @@ static void load_config(struct editor *e)
         keys_bind(&c.keys, 'q', MOD_CTRL, ACT_QUIT);
     config_free(&e->cfg);
     e->cfg = c;
+    e->show_help = c.help_bar;
     e->fo.default_eol = c.default_eol;
     e->fo.mixed = c.mixed;
     e->fo.trim = c.trim;
@@ -199,6 +200,9 @@ static int do_action(struct editor *e, int act)
         break;
     case ACT_PREVBUF:
         e->active = (e->active + e->ndocs - 1) % e->ndocs;
+        break;
+    case ACT_HELPBAR:
+        e->show_help ^= 1;
         break;
     case ACT_CLOSE:
         close_doc(e, e->active);

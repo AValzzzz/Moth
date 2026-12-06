@@ -188,3 +188,37 @@ int draw_message(struct editor *e, struct fbuf *f)
     term_sgr(f, "0");
     return w;
 }
+
+void draw_help(const struct editor *e, struct fbuf *f, int row)
+{
+    static const struct {
+        int act;
+        const char *text;
+    } help[] = {
+        {ACT_PALETTE, "Commands"}, {ACT_SAVE, "Save"}, {ACT_OPENFILE, "Open"}, {ACT_SEARCH, "Find"},
+        {ACT_QUIT, "Quit"}, {ACT_TREE, "Tree"}, {ACT_UNDO, "Undo"}, {ACT_REDO, "Redo"}, {ACT_CLOSE, "Close"},
+        {ACT_NEWFILE, "New"}, {ACT_PSEARCH, "Find in project"}, {ACT_COPY, "Copy"},
+        {ACT_CUT, "Cut"}, {ACT_PASTE, "Paste"}, {ACT_OPENPROJ, "Open project"}
+    };
+    enum { CELL = 18 };
+    int n = sizeof(help) / sizeof(help[0]), per = e->cols / CELL < 1 ? 1 : e->cols / CELL, i = 0;
+    int cell = e->cols / per;
+    for(int r = 0; r < HELP_ROWS; r++) {
+        term_move(f, row + r, 0);
+        put_style(e, f, COL_STATUS, -1, -1);
+        put_spaces(f, e->cols);
+        for(int c = 0; c < per && i < n; i++) {
+            char key[40];
+            int w;
+            if(!keys_text(&e->cfg.keys, help[i].act, key, sizeof(key)))
+                continue;
+            term_move(f, row + r, c++ * cell + 1);
+            put_style(e, f, COL_STATUS, COL_ACCENT, -1);
+            w = put_fit(f, key, strlen(key), cell - 2);
+            put_style(e, f, COL_STATUS, -1, -1);
+            w += put_fit(f, " ", 1, cell - 2 - w);
+            put_ell(f, help[i].text, strlen(help[i].text), cell - 2 - w);
+        }
+    }
+    term_sgr(f, "0");
+}

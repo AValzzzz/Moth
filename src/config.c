@@ -26,6 +26,7 @@ static const char default_config[] =
     "undo_limit = 10000            # undo steps kept per buffer\n"
     "\n"
     "# Interface\n"
+    "show_help_bar = false         # two lines of shortcuts at the bottom (hidden when the window is very small)\n"
     "# status bar items: file indent eol position lines help\n"
     "# in a narrow window the first items of status_right disappear first\n"
     "status_left = file\n"
@@ -108,6 +109,7 @@ static const char default_config[] =
     "open_project = ctrl+r\n"
     "next_buffer =\n"
     "prev_buffer =\n"
+    "toggle_help_bar =\n"
     "close_buffer = ctrl+w\n"
     "new_file = ctrl+t\n"
     "buffer_1 = alt+&\n"
@@ -252,6 +254,7 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"highlight_current_line", T_BOOL, &c->current_line, 0, 0, NULL},
         {"match_brackets", T_BOOL, &c->match_brackets, 0, 0, NULL},
         {"show_trailing", T_BOOL, &c->show_trailing, 0, 0, NULL},
+        {"show_help_bar", T_BOOL, &c->help_bar, 0, 0, NULL},
         {"status_left", T_LIST, &c->status_left, 0, 0, status_items},
         {"status_right", T_LIST, &c->status_right, 0, 0, status_items},
         {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},

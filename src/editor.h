@@ -6,6 +6,7 @@
 #include "project.h"
 #include "term.h"
 
+enum { HELP_ROWS = 2 };
 enum focus { FOCUS_EDITOR, FOCUS_TREE };
 
 struct doc {
@@ -34,7 +35,8 @@ struct editor {
     struct project *proj;
     struct fbuf clip, paste, pat;
     int clip_line;
-    int tree_visible;
+    int tree_visible, show_help;
+    int helph;
     struct pos br[2];
     int nbr;
     int tab_width, use_spaces;
@@ -73,6 +75,7 @@ void draw_tabs(const struct editor *e, struct fbuf *f);
 int tab_at(const struct editor *e, int x, int *close);
 void draw_status(struct editor *e, struct fbuf *f);
 int draw_message(struct editor *e, struct fbuf *f);
+void draw_help(const struct editor *e, struct fbuf *f, int row);
 
 void edit_key(struct editor *e, struct key k);
 void start_sel(struct doc *d, int extend);
