@@ -19,6 +19,9 @@ static const char default_config[] =
     "# Editing and display\n"
     "scroll_margin = 3             # lines kept visible above and below the cursor (0-20)\n"
     "show_line_numbers = true\n"
+    "highlight_current_line = true\n"
+    "match_brackets = true         # show the bracket that matches the one at the cursor\n"
+    "show_trailing = true          # mark the blanks at the end of the lines (not on the line being edited)\n"
     "system_clipboard = true       # copy and cut also set the system clipboard (OSC 52, needs terminal support)\n"
     "undo_limit = 10000            # undo steps kept per buffer\n"
     "\n"
@@ -245,6 +248,9 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"scroll_margin", T_INT, &c->scroll_margin, 0, 20, NULL},
         {"show_line_numbers", T_BOOL, &c->show_line_numbers, 0, 0, NULL},
         {"system_clipboard", T_BOOL, &c->osc52, 0, 0, NULL},
+        {"highlight_current_line", T_BOOL, &c->current_line, 0, 0, NULL},
+        {"match_brackets", T_BOOL, &c->match_brackets, 0, 0, NULL},
+        {"show_trailing", T_BOOL, &c->show_trailing, 0, 0, NULL},
         {"status_left", T_LIST, &c->status_left, 0, 0, status_items},
         {"status_right", T_LIST, &c->status_right, 0, 0, status_items},
         {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},

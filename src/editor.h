@@ -35,6 +35,8 @@ struct editor {
     struct fbuf clip, paste, pat;
     int clip_line;
     int tree_visible;
+    struct pos br[2];
+    int nbr;
     int tab_width, use_spaces;
     struct tvis *vis;
     int nvis, tcap, tsel, tscroll;

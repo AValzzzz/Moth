@@ -88,35 +88,83 @@ static int over_at(struct editor *e, struct doc *d, int row, const char *s, int 
         if(match_at(e, s, len, k))
             return row == d->cur.row && k == d->cur.col ? COL_MATCH_CUR : COL_MATCH;
     }
+    for(int k = 0; k < e->nbr; k++) {
+        if(e->br[k].row == row && e->br[k].col == i)
+            return COL_BRACKET;
+    }
     return -1;
+}
+
+static void find_brackets(struct editor *e, struct doc *d)
+{
+    static const char br[] = "()[]{}";
+    int len, col = d->cur.col, b = -1, depth = 0, dir;
+    const char *s = buffer_line(d->buf, d->cur.row, &len);
+    e->nbr = 0;
+    for(int k = 0; e->cfg.match_brackets && k < 2 && b < 0; k++) {
+        col = d->cur.col - k;
+        for(int i = 0; i < 6 && col >= 0 && col < len; i++) {
+            if(s[col] == br[i])
+                b = i;
+        }
+    }
+    if(b < 0)
+        return;
+    dir = b % 2 == 0 ? 1 : -1;
+    for(int n = 0, r = d->cur.row; n < 1000 && r >= 0 && r < buffer_nlines(d->buf); n++, r += dir) {
+        s = buffer_line(d->buf, r, &len);
+        for(int i = n == 0 ? col : dir > 0 ? 0 : len - 1; i >= 0 && i < len; i += dir) {
+            if(s[i] != br[b] && s[i] != br[b ^ 1])
+                continue;
+            depth += s[i] == br[b] ? 1 : -1;
+            if(depth == 0) {
+                struct pos p = {d->cur.row, col}, q = {r, i};
+                e->br[0] = p;
+                e->br[1] = q;
+                e->nbr = 2;
+                return;
+            }
+        }
+    }
 }
 
 static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
 {
     struct pos a, z;
     int len, sc = 0, right = d->left + e->textw;
-    int sel = sel_range(d, &a, &z);
-    int over = -1;
+    int sel = sel_range(d, &a, &z), line = row == d->cur.row && !sel && e->cfg.current_line ? COL_CURLINE : -1;
+    int syn = -1, over = -1, trail;
     const char *s = buffer_line(d->buf, row, &len);
+    for(trail = len; trail > 0 && is_blank(s[trail - 1]); trail--)
+        ;
+    if(!e->cfg.show_trailing || row == d->cur.row)
+        trail = len;
     if(e->gut > 0) {
         char num[24];
         int n = snprintf(num, sizeof(num), "%*d  ", e->gut - 2, row + 1);
-        put_style(e, f, COL_GUTTER, -1, -1);
+        put_style(e, f, line, row == d->cur.row ? COL_GUTTER_CUR : COL_GUTTER, -1);
         put_fit(f, num, n, e->cols - e->tw);
     }
-    put_style(e, f, COL_TEXT, -1, -1);
+    put_style(e, f, COL_TEXT, line, -1);
     for(int i = 0; i < len && sc < right; i = next_cp(s, len, i)) {
         int w = s[i] == '\t' ? e->tab_width - sc % e->tab_width : 1;
-        int from = sc < d->left ? d->left : sc, to = sc + w > right ? right : sc + w, nover;
+        int from = sc < d->left ? d->left : sc, to = sc + w > right ? right : sc + w, nsyn, nover;
         sc += w;
         if(to <= from)
             continue;
+        nsyn = i >= trail ? COL_TRAILING : -1;
         nover = over_at(e, d, row, s, len, i);
-        if(nover != over) {
-            put_style(e, f, COL_TEXT, nover, -1);
+        if(nsyn != syn || nover != over) {
+            put_style(e, f, COL_TEXT, line, nsyn);
+            if(nover >= 0)
+                term_sgr(f, e->cfg.colors[nover]);
+            syn = nsyn;
             over = nover;
         }
-        if(s[i] == '\t') {
+        if(i >= trail) {
+            for(int k = from; k < to; k++)
+                fbuf_puts(f, "·");
+        } else if(s[i] == '\t') {
             put_spaces(f, to - from);
         } else {
             put_fit(f, s + i, len - i, 1);
@@ -127,6 +175,9 @@ static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
     if(sel && row >= a.row && row < z.row && sc < right) {
         put_style(e, f, COL_SELECTION, -1, -1);
         put_spaces(f, 1);
+    } else if(line >= 0) {
+        put_style(e, f, line, -1, -1);
+        put_spaces(f, right - sc);
     }
     term_sgr(f, "0");
 }
@@ -149,6 +200,7 @@ int editor_refresh(struct editor *e)
     e->dirty = 0;
     layout(e);
     scroll(e);
+    find_brackets(e, d);
     term_hide_cursor(&f);
     term_move(&f, 0, 0);
     draw_tabs(e, &f);
