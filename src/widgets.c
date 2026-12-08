@@ -157,13 +157,15 @@ static void box_border(const struct editor *e, struct fbuf *f, const struct box 
     fbuf_puts(f, right);
 }
 
-static int draw_item(const struct editor *e, struct fbuf *f, const struct item *it, const struct fbuf *text,
-                     int bg, int width)
+static int draw_item(const struct editor *e, struct fbuf *f, const struct finder *fd, const struct item *it,
+                     const struct fbuf *text, int bg, int width)
 {
     const char *s = it->label, *det;
     int n = name_len(s), w = 1, dw, nw = text_width(s, n), hit, room;
     det = s[n] != 0 ? s + n + 1 : "";
     fbuf_put(f, " ", 1);
+    if(fd->items != ITEM_PLAIN)
+        w += put_icon(e, f, fd->items == ITEM_DIRS ? ICON_DIR : ICON_FILE, it->val, COL_POPUP, bg);
     room = width - w - 1;
     dw = text_width(det, strlen(det));
     if(dw > 0 && nw + 2 + dw > room)
@@ -213,7 +215,7 @@ static void finder_draw(const struct editor *e, struct fbuf *f, const struct fin
         fbuf_puts(f, "│");
         put_style(e, f, COL_POPUP, i < fd->list.n ? bg : COL_DIM, -1);
         if(i < fd->list.n) {
-            w = draw_item(e, f, &fd->list.a[i], text, bg, in);
+            w = draw_item(e, f, fd, &fd->list.a[i], text, bg, in);
         } else if(r == 0) {
             w = put_fit(f, " ", 1, in);
             w += put_ell(f, note, strlen(note), in - w);
@@ -329,7 +331,7 @@ static int pick_update(struct editor *e, const char *text, void *ctx, struct nli
 int picker(struct editor *e, const char *title, const char *verb, char **items, int n)
 {
     struct pick p = {items, n};
-    struct finder fd = {title, verb, pick_update, 0, 0, n, &p, {NULL, 0, 0}};
+    struct finder fd = {title, verb, pick_update, 0, 0, ITEM_PLAIN, n, &p, {NULL, 0, 0}};
     struct fbuf t = {NULL, 0, 0};
     int r = finder(e, &fd, &t);
     r = r >= 0 ? fd.list.a[r].line : -1;

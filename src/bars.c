@@ -10,7 +10,7 @@ static int tab_width(const struct editor *e, int i)
 {
     const char *name = doc_name(&e->docs[i]);
     int w = text_width(name, strlen(name));
-    return 1 + (w < TAB_NAME ? w : TAB_NAME) + 1 + (buffer_modified(e->docs[i].buf) ? 2 : 0) + 2;
+    return 1 + icon_width(e) + (w < TAB_NAME ? w : TAB_NAME) + 1 + (buffer_modified(e->docs[i].buf) ? 2 : 0) + 2;
 }
 
 static int first_tab(const struct editor *e)
@@ -47,6 +47,7 @@ static void draw_tab(const struct editor *e, struct fbuf *f, int i, int first)
     put_style(e, f, base, on ? COL_ACCENT : COL_BORDER, -1);
     fbuf_puts(f, on ? "▎" : first || i == e->active + 1 ? " " : "│");
     put_style(e, f, base, -1, -1);
+    put_icon(e, f, ICON_FILE, name, base, -1);
     put_ell(f, name, strlen(name), TAB_NAME);
     if(buffer_modified(d->buf)) {
         put_style(e, f, base, COL_WARNING, -1);

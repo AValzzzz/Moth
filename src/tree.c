@@ -93,6 +93,8 @@ void tree_draw(struct editor *e, struct fbuf *f, int r, int width)
         w = 2 * v->depth < room - 6 ? 2 * v->depth : room - 6 < 0 ? 0 : room - 6;
         put_spaces(f, w);
         w += put_fit(f, !n->is_dir ? "  " : n->expanded ? "▾ " : "▸ ", n->is_dir ? 4 : 2, room - w);
+        if(w + icon_width(e) < room)
+            w += put_icon(e, f, !n->is_dir ? ICON_FILE : n->expanded ? ICON_DIR_OPEN : ICON_DIR, n->path, bg, -1);
         put_style(e, f, bg, color, -1);
         w += put_ell(f, n->name, strlen(n->name), room - w);
     }

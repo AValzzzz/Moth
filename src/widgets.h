@@ -21,11 +21,14 @@ int prompt(struct editor *e, const char *label, struct fbuf *text,
 const char *prompt_cstr(struct fbuf *text);
 int confirm(struct editor *e, const char *question);
 
+enum { ITEM_PLAIN, ITEM_FILES, ITEM_DIRS };
+
 struct finder {
     const char *title, *verb;
     int (*update)(struct editor *e, const char *text, void *ctx, struct nlist *list);
     int tab;
     int lazy;
+    int items;
     int rows;
     void *ctx;
     struct nlist list;

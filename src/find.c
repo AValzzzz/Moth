@@ -133,7 +133,7 @@ static int psearch_update(struct editor *e, const char *text, void *ctx, struct 
 
 static void do_psearch(struct editor *e)
 {
-    struct finder fd = {"Find in project", "open", psearch_update, 0, 1, 0, NULL, {NULL, 0, 0}};
+    struct finder fd = {"Find in project", "open", psearch_update, 0, 1, ITEM_FILES, 0, NULL, {NULL, 0, 0}};
     int pick;
     project_invalidate(e->proj);
     pick = finder(e, &fd, &e->pat);
@@ -205,7 +205,7 @@ static char *pick_dir(struct editor *e, const char *title, const char *verb, int
 {
     struct dirs ds = {{NULL, NULL, NULL, 0}, root};
     struct fbuf t = {NULL, 0, 0};
-    struct finder fd = {title, verb, dirs_update, 1, 0, 0, &ds, {NULL, 0, 0}};
+    struct finder fd = {title, verb, dirs_update, 1, 0, ITEM_DIRS, 0, &ds, {NULL, 0, 0}};
     int pick = finder(e, &fd, &t);
     char *r = pick >= 0 ? str_dup(fd.list.a[pick].val) : NULL;
     dirlist_free(&ds.list);
@@ -260,7 +260,7 @@ static void do_open_file(struct editor *e)
 {
     struct files fs = {NULL, 0};
     struct fbuf t = {NULL, 0, 0};
-    struct finder fd = {"Open file", "open", files_update, 0, 0, 0, &fs, {NULL, 0, 0}};
+    struct finder fd = {"Open file", "open", files_update, 0, 0, ITEM_FILES, 0, &fs, {NULL, 0, 0}};
     char **files;
     int pick;
     project_invalidate(e->proj);
