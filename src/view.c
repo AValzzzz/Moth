@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "draw.h"
+#include "highlight.h"
 #include "tree.h"
 
 int scol(const struct editor *e, const char *s, int len, int col)
@@ -35,10 +36,18 @@ void set_want(struct editor *e)
     d->want = scol(e, s, len, d->cur.col);
 }
 
-static void apply_indent(struct editor *e)
+static void apply_lang(struct editor *e)
 {
-    e->tab_width = e->cfg.tab_width;
-    e->use_spaces = e->cfg.use_spaces;
+    struct doc *d = doc(e);
+    const struct lang *l = config_lang(&e->cfg, d->path);
+    int id = l != NULL ? l - e->cfg.langs : -1;
+    if(id != d->hlang) {
+        d->hlang = id;
+        d->hvalid = 0;
+    }
+    e->lang = l;
+    e->tab_width = config_tab_width(&e->cfg, l);
+    e->use_spaces = config_use_spaces(&e->cfg, l);
 }
 
 static int margin(struct editor *e)
@@ -96,15 +105,45 @@ static int over_at(struct editor *e, struct doc *d, int row, const char *s, int 
     return -1;
 }
 
+static int hl_state(const struct editor *e, struct doc *d, int row)
+{
+    d->hstate = grow(d->hstate, &d->hcap, row + 1, sizeof(int));
+    if(d->hvalid < 1) {
+        d->hstate[0] = 0;
+        d->hvalid = 1;
+    }
+    for(; d->hvalid <= row; d->hvalid++) {
+        int len;
+        const char *s = buffer_line(d->buf, d->hvalid - 1, &len);
+        d->hstate[d->hvalid] = hl_line(e->lang, s, len, d->hstate[d->hvalid - 1], NULL);
+    }
+    return d->hstate[row];
+}
+
+static const unsigned char *row_roles(struct editor *e, struct doc *d, int row, const char *s, int len)
+{
+    if(e->lang == NULL || !e->cfg.highlight || len == 0)
+        return NULL;
+    e->hroles = grow(e->hroles, &e->hrcap, len, 1);
+    hl_line(e->lang, s, len, hl_state(e, d, row), e->hroles);
+    return e->hroles;
+}
+
+static int in_code(const unsigned char *roles, int i)
+{
+    return roles == NULL || (roles[i] != HL_STRING && roles[i] != HL_COMMENT);
+}
+
 static void find_brackets(struct editor *e, struct doc *d)
 {
     static const char br[] = "()[]{}";
     int len, col = d->cur.col, b = -1, depth = 0, dir;
     const char *s = buffer_line(d->buf, d->cur.row, &len);
+    const unsigned char *roles = row_roles(e, d, d->cur.row, s, len);
     e->nbr = 0;
     for(int k = 0; e->cfg.match_brackets && k < 2 && b < 0; k++) {
         col = d->cur.col - k;
-        for(int i = 0; i < 6 && col >= 0 && col < len; i++) {
+        for(int i = 0; i < 6 && col >= 0 && col < len && in_code(roles, col); i++) {
             if(s[col] == br[i])
                 b = i;
         }
@@ -114,8 +153,9 @@ static void find_brackets(struct editor *e, struct doc *d)
     dir = b % 2 == 0 ? 1 : -1;
     for(int n = 0, r = d->cur.row; n < 1000 && r >= 0 && r < buffer_nlines(d->buf); n++, r += dir) {
         s = buffer_line(d->buf, r, &len);
+        roles = row_roles(e, d, r, s, len);
         for(int i = n == 0 ? col : dir > 0 ? 0 : len - 1; i >= 0 && i < len; i += dir) {
-            if(s[i] != br[b] && s[i] != br[b ^ 1])
+            if((s[i] != br[b] && s[i] != br[b ^ 1]) || !in_code(roles, i))
                 continue;
             depth += s[i] == br[b] ? 1 : -1;
             if(depth == 0) {
@@ -136,6 +176,7 @@ static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
     int sel = sel_range(d, &a, &z), line = row == d->cur.row && !sel && e->cfg.current_line ? COL_CURLINE : -1;
     int syn = -1, over = -1, trail;
     const char *s = buffer_line(d->buf, row, &len);
+    const unsigned char *roles = row_roles(e, d, row, s, len);
     for(trail = len; trail > 0 && is_blank(s[trail - 1]); trail--)
         ;
     if(!e->cfg.show_trailing || row == d->cur.row)
@@ -153,7 +194,7 @@ static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
         sc += w;
         if(to <= from)
             continue;
-        nsyn = i >= trail ? COL_TRAILING : -1;
+        nsyn = i >= trail ? COL_TRAILING : roles != NULL && roles[i] != HL_NONE ? COL_KEYWORD + roles[i] - 1 : -1;
         nover = over_at(e, d, row, s, len, i);
         if(nsyn != syn || nover != over) {
             put_style(e, f, COL_TEXT, line, nsyn);
@@ -195,7 +236,7 @@ int editor_refresh(struct editor *e)
         e->cols = cols;
         e->dirty = 1;
     }
-    apply_indent(e);
+    apply_lang(e);
     if(!e->dirty)
         return 0;
     e->dirty = 0;

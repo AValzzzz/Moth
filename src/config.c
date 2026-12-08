@@ -23,15 +23,16 @@ static const char default_config[] =
     "match_brackets = true         # show the bracket that matches the one at the cursor\n"
     "show_trailing = true          # mark the blanks at the end of the lines (not on the line being edited)\n"
     "system_clipboard = true       # copy and cut also set the system clipboard (OSC 52, needs terminal support)\n"
+    "syntax_highlighting = true    # colors from [colors] and the language sections\n"
     "undo_limit = 10000            # undo steps kept per buffer\n"
     "\n"
     "# Interface\n"
     "icons = true                  # file icons: the terminal must use a Nerd Font (https://www.nerdfonts.com)\n"
     "show_help_bar = false         # two lines of shortcuts at the bottom (hidden when the window is very small)\n"
-    "# status bar items: file indent eol position lines help\n"
+    "# status bar items: file language indent eol position lines help\n"
     "# in a narrow window the first items of status_right disappear first\n"
     "status_left = file\n"
-    "status_right = help indent eol position\n"
+    "status_right = help language indent eol position\n"
     "\n"
     "# Search defaults\n"
     "search_ignore_case = true\n"
@@ -76,6 +77,7 @@ static const char default_config[] =
     "tree_current = 1;38;2;97;175;239\n"
     "popup = 38;2;171;178;191;48;2;33;37;43\n"
     "popup_selected = 48;2;50;56;66\n"
+    "# syntax highlighting\n"
     "keyword = 38;2;213;95;222\n"
     "type = 38;2;229;192;123\n"
     "string = 38;2;137;202;120\n"
@@ -85,6 +87,55 @@ static const char default_config[] =
     "function = 38;2;97;175;239\n"
     "# unused names: 4:3 = curly underline (4 = plain underline, 2 = dim, if the terminal has no curly one)\n"
     "unused = 4:3\n"
+    "\n"
+    "# One section per language. Unset values use the global ones above.\n"
+    "# extensions: file extensions of the language, separated by spaces.\n"
+    "# comment: line comment token. block_start, block_end: block comment tokens.\n"
+    "# keywords, types: words separated by spaces. string_double, string_single: \"...\" and '...' are strings.\n"
+    "# preproc: a line starting with # is a directive (C).\n"
+    "[language.c]\n"
+    "extensions = c h\n"
+    "tab_width = 4\n"
+    "comment = //\n"
+    "block_start = /*\n"
+    "block_end = */\n"
+    "string_double = true\n"
+    "string_single = true\n"
+    "preproc = true\n"
+    "keywords = auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while NULL true false\n"
+    "types = char double float int long short signed unsigned void size_t ssize_t FILE bool\n"
+    "\n"
+    "[language.java]\n"
+    "extensions = java\n"
+    "tab_width = 4\n"
+    "comment = //\n"
+    "block_start = /*\n"
+    "block_end = */\n"
+    "string_double = true\n"
+    "string_single = true\n"
+    "keywords = abstract assert break case catch class const continue default do else enum extends final finally for goto if implements import instanceof interface native new package private protected public return static strictfp super switch synchronized this throw throws transient try volatile while var record true false null\n"
+    "types = boolean byte char double float int long short void String Object Integer Long Double Boolean Character\n"
+    "\n"
+    "[language.python]\n"
+    "extensions = py\n"
+    "tab_width = 4\n"
+    "use_spaces = true\n"
+    "comment = \"#\"\n"
+    "string_double = true\n"
+    "string_single = true\n"
+    "keywords = False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield\n"
+    "types = int str float bool list dict set tuple bytes object\n"
+    "\n"
+    "[language.go]\n"
+    "extensions = go\n"
+    "use_spaces = false            # gofmt uses tabs\n"
+    "comment = //\n"
+    "block_start = /*\n"
+    "block_end = */\n"
+    "string_double = true\n"
+    "string_single = true\n"
+    "keywords = break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var true false nil\n"
+    "types = bool byte error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr any\n"
     "\n"
     "[keys]\n"
     "# action = key, key...   Keys are modifiers (ctrl, alt, shift) joined with +, then a key name\n"
@@ -125,8 +176,8 @@ static const char default_config[] =
 
 enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
 
-static const char status_items[] = "file indent eol position lines help";
-enum { SEC_GLOBAL, SEC_KEYS, SEC_COLORS, SEC_UNKNOWN };
+static const char status_items[] = "file language indent eol position lines help";
+enum { SEC_GLOBAL, SEC_KEYS, SEC_COLORS, SEC_LANG, SEC_UNKNOWN };
 
 struct opt {
     const char *name;
@@ -260,6 +311,7 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"status_left", T_LIST, &c->status_left, 0, 0, status_items},
         {"status_right", T_LIST, &c->status_right, 0, 0, status_items},
         {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},
+        {"syntax_highlighting", T_BOOL, &c->highlight, 0, 0, NULL},
         {"search_ignore_case", T_BOOL, &c->search_icase, 0, 0, NULL},
         {"search_whole_word", T_BOOL, &c->search_word, 0, 0, NULL},
         {"default_eol", T_CHOICE, &c->default_eol, 0, 0, "lf|crlf"},
@@ -271,6 +323,25 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"tree_width", T_INT, &c->tree_width, 8, 80, NULL},
         {"show_hidden", T_BOOL, &c->show_hidden, 0, 0, NULL},
         {"ignore", T_STR, &c->ignore, 0, 0, NULL},
+        {NULL, 0, NULL, 0, 0, NULL}
+    };
+    return set_opt(t, k, v);
+}
+
+static int set_lang(struct lang *l, const char *k, const char *v)
+{
+    const struct opt t[] = {
+        {"extensions", T_STR, &l->exts, 0, 0, NULL},
+        {"tab_width", T_INT, &l->tab_width, 1, 16, NULL},
+        {"use_spaces", T_BOOL, &l->use_spaces, 0, 0, NULL},
+        {"comment", T_STR, &l->comment, 0, 0, NULL},
+        {"block_start", T_STR, &l->block_start, 0, 0, NULL},
+        {"block_end", T_STR, &l->block_end, 0, 0, NULL},
+        {"keywords", T_STR, &l->keywords, 0, 0, NULL},
+        {"types", T_STR, &l->types, 0, 0, NULL},
+        {"string_double", T_BOOL, &l->string_double, 0, 0, NULL},
+        {"string_single", T_BOOL, &l->string_single, 0, 0, NULL},
+        {"preproc", T_BOOL, &l->preproc, 0, 0, NULL},
         {NULL, 0, NULL, 0, 0, NULL}
     };
     return set_opt(t, k, v);
@@ -314,10 +385,26 @@ static void set_keys(struct config *c, const char *name, char *v, int line, cons
     }
 }
 
+static struct lang *lang_get(struct config *c, const char *name)
+{
+    struct lang *l;
+    for(int i = 0; i < c->nlangs; i++) {
+        if(strcmp(c->langs[i].name, name) == 0)
+            return &c->langs[i];
+    }
+    c->langs = grow(c->langs, &c->cap, c->nlangs + 1, sizeof(struct lang));
+    l = &c->langs[c->nlangs++];
+    memset(l, 0, sizeof(struct lang));
+    l->name = str_dup(name);
+    l->tab_width = l->use_spaces = l->brace_style = l->format_on_save = -1;
+    return l;
+}
+
 static void config_parse(struct config *c, const char *text, int len, const char *src)
 {
     char line[512], *k, *v;
     int sec = SEC_GLOBAL, no = 0, rc = 0;
+    struct lang *lang = NULL;
     for(int i = 0, j; i < len; i = j + 1) {
         j = line_end(text, i, len);
         no++;
@@ -343,6 +430,9 @@ static void config_parse(struct config *c, const char *text, int len, const char
                 sec = SEC_KEYS;
             } else if(strcmp(k, "colors") == 0) {
                 sec = SEC_COLORS;
+            } else if(starts_with(k, "language.") && k[9] != 0) {
+                lang = lang_get(c, k + 9);
+                sec = SEC_LANG;
             } else {
                 fail(c, src, no, "unknown section", k);
             }
@@ -357,6 +447,8 @@ static void config_parse(struct config *c, const char *text, int len, const char
             set_keys(c, k, v, no, src);
         else if(sec == SEC_COLORS)
             rc = set_color(c, k, v);
+        else if(sec == SEC_LANG)
+            rc = set_lang(lang, k, v);
         else if(sec == SEC_GLOBAL)
             rc = set_global(c, k, v);
         if(rc < 0)
@@ -377,6 +469,13 @@ void config_free(struct config *c)
         free(s[i]);
     for(int i = 0; i < NCOLORS; i++)
         free(c->colors[i]);
+    for(int i = 0; i < c->nlangs; i++) {
+        const struct lang *l = &c->langs[i];
+        char *t[] = {l->name, l->exts, l->comment, l->keywords, l->types, l->block_start, l->block_end, l->on_save};
+        for(int k = 0; k < 8; k++)
+            free(t[k]);
+    }
+    free(c->langs);
     keys_free(&c->keys);
     memset(c, 0, sizeof(struct config));
 }
@@ -416,4 +515,30 @@ int config_ensure(const char *path)
         return -1;
     }
     return close(fd);
+}
+
+const struct lang *config_lang(const struct config *c, const char *path)
+{
+    const char *ext = NULL;
+    for(const char *s = path; s != NULL && *s != 0; s++) {
+        if(*s == '/')
+            ext = NULL;
+        else if(*s == '.')
+            ext = s + 1;
+    }
+    for(int i = 0; ext != NULL && i < c->nlangs; i++) {
+        if(in_list(c->langs[i].exts, ext, strlen(ext)))
+            return &c->langs[i];
+    }
+    return NULL;
+}
+
+int config_tab_width(const struct config *c, const struct lang *l)
+{
+    return l != NULL && l->tab_width > 0 ? l->tab_width : c->tab_width;
+}
+
+int config_use_spaces(const struct config *c, const struct lang *l)
+{
+    return l != NULL && l->use_spaces >= 0 ? l->use_spaces : c->use_spaces;
 }

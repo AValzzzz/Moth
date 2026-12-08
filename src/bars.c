@@ -96,6 +96,9 @@ static int make_seg(struct editor *e, const char *s, int n, struct seg *g)
         snprintf(g->text, size, "%s%s%s", d->path != NULL ? rel_path(e, d->path) : "[no name]",
                  buffer_modified(d->buf) ? " ●" : "", buffer_readonly(d->buf) ? " [read-only]" : "");
         g->color = COL_TEXT;
+    } else if(in_list("language", s, n)) {
+        snprintf(g->text, size, "%s", e->lang != NULL ? e->lang->name : "text");
+        g->color = COL_ACCENT;
     } else if(in_list("indent", s, n)) {
         snprintf(g->text, size, "%s %d", e->use_spaces ? "Spaces" : "Tabs", e->tab_width);
     } else if(in_list("eol", s, n)) {

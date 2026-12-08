@@ -15,6 +15,8 @@ struct doc {
     struct pos cur, anchor;
     int sel, want;
     int top, left;
+    int *hstate;
+    int hvalid, hcap, hlang;
 };
 
 struct tvis {
@@ -44,6 +46,9 @@ struct editor {
     int nvis, tcap, tsel, tscroll;
     struct config cfg;
     struct fileopts fo;
+    const struct lang *lang;
+    unsigned char *hroles;
+    int hrcap;
     int mdrag;
 };
 

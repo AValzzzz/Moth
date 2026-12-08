@@ -108,12 +108,15 @@ static void load_config(struct editor *e)
     e->fo.final_newline = c.final_newline;
     e->proj->ignore = c.ignore;
     e->proj->show_hidden = c.show_hidden;
+    e->lang = NULL;
     if(c.nerr > 1)
         snprintf(e->msg, sizeof(e->msg), "config, %d problems, the first: %s", c.nerr, c.err);
     else if(c.nerr == 1)
         snprintf(e->msg, sizeof(e->msg), "config: %s", c.err);
-    for(int i = 0; i < e->ndocs; i++)
+    for(int i = 0; i < e->ndocs; i++) {
         buffer_set_limit(e->docs[i].buf, c.undo_limit);
+        e->docs[i].hvalid = 0;
+    }
 }
 
 void editor_reload(struct editor *e)
@@ -127,6 +130,7 @@ static void doc_free(struct doc *d)
 {
     buffer_destroy(d->buf);
     free(d->path);
+    free(d->hstate);
 }
 
 void close_doc(struct editor *e, int idx)
@@ -214,22 +218,38 @@ static int do_action(struct editor *e, int act)
     return 1;
 }
 
+static int top_row(const struct doc *d)
+{
+    return d->sel && d->anchor.row < d->cur.row ? d->anchor.row : d->cur.row;
+}
+
 static void handle_key(struct editor *e, struct key k)
 {
-    int act = keys_lookup(&e->cfg.keys, k.code, k.mods);
+    struct doc *d;
+    int act = keys_lookup(&e->cfg.keys, k.code, k.mods), r = 0;
+    int prev = e->active, row = top_row(doc(e)), tree = e->focus == FOCUS_TREE;
     e->dirty = 1;
     if(k.code == KEY_MOUSE) {
         do_mouse(e, k);
         return;
     }
     if(act != ACT_NONE)
-        do_action(e, act);
-    else if(e->focus == FOCUS_TREE)
+        r = do_action(e, act);
+    else if(tree)
         tree_key(e, k);
     else
         edit_key(e, k);
     if(e->quit)
         return;
+    d = &e->docs[prev < e->ndocs ? prev : e->active];
+    if(r == 2) {
+        d->hvalid = 0;
+    } else if(act == ACT_NONE && !tree) {
+        if(top_row(d) < row)
+            row = top_row(d);
+        if(d->hvalid > row + 1)
+            d->hvalid = row + 1;
+    }
     doc_clamp(doc(e));
     if(act != ACT_NONE || (k.code != KEY_UP && k.code != KEY_DOWN && k.code != KEY_PGUP && k.code != KEY_PGDN))
         set_want(e);
@@ -248,6 +268,7 @@ void editor_destroy(struct editor *e)
     for(int i = 0; i < e->ndocs; i++)
         doc_free(&e->docs[i]);
     free(e->docs);
+    free(e->hroles);
     fbuf_free(&e->clip);
     fbuf_free(&e->paste);
     fbuf_free(&e->pat);
@@ -269,6 +290,7 @@ void editor_open(struct editor *e, const char *path, int line)
         e->docs = grow(e->docs, &e->cap, e->ndocs + 1, sizeof(struct doc));
         d = &e->docs[e->ndocs];
         memset(d, 0, sizeof(struct doc));
+        d->hlang = -1;
         d->buf = buffer_create();
         buffer_set_limit(d->buf, e->cfg.undo_limit);
         if(path != NULL) {
