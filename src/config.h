@@ -53,5 +53,6 @@ int kv_split(char *line, char **k, char **v);
 const struct lang *config_lang(const struct config *c, const char *path);
 int config_tab_width(const struct config *c, const struct lang *l);
 int config_use_spaces(const struct config *c, const struct lang *l);
+int config_on_save(const struct config *c, const struct lang *l, const char *action);
 
 #endif

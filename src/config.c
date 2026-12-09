@@ -46,6 +46,10 @@ static const char default_config[] =
     "backup_on_save = false               # keep the previous version as file~\n"
     "binary_readonly = true               # a file with a 0 byte opens read-only\n"
     "\n"
+    "# Formatting\n"
+    "format_on_save = false               # format the file with the formatter of its language when saving\n"
+    "on_save =                            # code actions when saving: format\n"
+    "\n"
     "# Project tree and search\n"
     "tree_width = 28                      # 8-80\n"
     "show_hidden = false                  # show names starting with a dot\n"
@@ -90,29 +94,39 @@ static const char default_config[] =
     "\n"
     "# One section per language. Unset values use the global ones above.\n"
     "# extensions: file extensions of the language, separated by spaces.\n"
+    "# brace_style: allman ({ on its own line) | kr ({ at the end of the line)\n"
     "# comment: line comment token. block_start, block_end: block comment tokens.\n"
     "# keywords, types: words separated by spaces. string_double, string_single: \"...\" and '...' are strings.\n"
     "# preproc: a line starting with # is a directive (C).\n"
+    "# format_on_save: overrides the global one. builtin_format: use the\n"
+    "# built-in re-indenter (indentation, trailing blanks, final newline). case_indent: indent case labels.\n"
     "[language.c]\n"
     "extensions = c h\n"
     "tab_width = 4\n"
+    "brace_style = allman\n"
     "comment = //\n"
     "block_start = /*\n"
     "block_end = */\n"
     "string_double = true\n"
     "string_single = true\n"
     "preproc = true\n"
+    "builtin_format = true\n"
+    "on_save = format\n"
     "keywords = auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while NULL true false\n"
     "types = char double float int long short signed unsigned void size_t ssize_t FILE bool\n"
     "\n"
     "[language.java]\n"
     "extensions = java\n"
     "tab_width = 4\n"
+    "brace_style = kr\n"
     "comment = //\n"
     "block_start = /*\n"
     "block_end = */\n"
     "string_double = true\n"
     "string_single = true\n"
+    "builtin_format = true\n"
+    "case_indent = true\n"
+    "on_save = format\n"
     "keywords = abstract assert break case catch class const continue default do else enum extends final finally for goto if implements import instanceof interface native new package private protected public return static strictfp super switch synchronized this throw throws transient try volatile while var record true false null\n"
     "types = boolean byte char double float int long short void String Object Integer Long Double Boolean Character\n"
     "\n"
@@ -129,6 +143,7 @@ static const char default_config[] =
     "[language.go]\n"
     "extensions = go\n"
     "use_spaces = false            # gofmt uses tabs\n"
+    "brace_style = kr\n"
     "comment = //\n"
     "block_start = /*\n"
     "block_end = */\n"
@@ -162,6 +177,7 @@ static const char default_config[] =
     "next_buffer =\n"
     "prev_buffer =\n"
     "toggle_help_bar =\n"
+    "format =\n"
     "close_buffer = ctrl+w\n"
     "new_file = ctrl+t\n"
     "buffer_1 = alt+&\n"
@@ -320,6 +336,8 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"final_newline", T_BOOL, &c->final_newline, 0, 0, NULL},
         {"backup_on_save", T_BOOL, &c->backup, 0, 0, NULL},
         {"binary_readonly", T_BOOL, &c->binary_readonly, 0, 0, NULL},
+        {"format_on_save", T_BOOL, &c->format_on_save, 0, 0, NULL},
+        {"on_save", T_STR, &c->on_save, 0, 0, NULL},
         {"tree_width", T_INT, &c->tree_width, 8, 80, NULL},
         {"show_hidden", T_BOOL, &c->show_hidden, 0, 0, NULL},
         {"ignore", T_STR, &c->ignore, 0, 0, NULL},
@@ -334,6 +352,7 @@ static int set_lang(struct lang *l, const char *k, const char *v)
         {"extensions", T_STR, &l->exts, 0, 0, NULL},
         {"tab_width", T_INT, &l->tab_width, 1, 16, NULL},
         {"use_spaces", T_BOOL, &l->use_spaces, 0, 0, NULL},
+        {"brace_style", T_CHOICE, &l->brace_style, 0, 0, "allman|kr"},
         {"comment", T_STR, &l->comment, 0, 0, NULL},
         {"block_start", T_STR, &l->block_start, 0, 0, NULL},
         {"block_end", T_STR, &l->block_end, 0, 0, NULL},
@@ -342,6 +361,10 @@ static int set_lang(struct lang *l, const char *k, const char *v)
         {"string_double", T_BOOL, &l->string_double, 0, 0, NULL},
         {"string_single", T_BOOL, &l->string_single, 0, 0, NULL},
         {"preproc", T_BOOL, &l->preproc, 0, 0, NULL},
+        {"format_on_save", T_BOOL, &l->format_on_save, 0, 0, NULL},
+        {"builtin_format", T_BOOL, &l->builtin_format, 0, 0, NULL},
+        {"case_indent", T_BOOL, &l->case_indent, 0, 0, NULL},
+        {"on_save", T_STR, &l->on_save, 0, 0, NULL},
         {NULL, 0, NULL, 0, 0, NULL}
     };
     return set_opt(t, k, v);
@@ -541,4 +564,14 @@ int config_tab_width(const struct config *c, const struct lang *l)
 int config_use_spaces(const struct config *c, const struct lang *l)
 {
     return l != NULL && l->use_spaces >= 0 ? l->use_spaces : c->use_spaces;
+}
+
+int config_on_save(const struct config *c, const struct lang *l, const char *action)
+{
+    const char *list = l != NULL && l->on_save != NULL ? l->on_save : c->on_save;
+    if(in_list(list, action, strlen(action)))
+        return 1;
+    if(strcmp(action, "format") != 0)
+        return 0;
+    return l != NULL && l->format_on_save >= 0 ? l->format_on_save : c->format_on_save;
 }
