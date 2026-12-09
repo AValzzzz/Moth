@@ -270,6 +270,7 @@ void editor_destroy(struct editor *e)
         doc_free(&e->docs[i]);
     free(e->docs);
     free(e->hroles);
+    strlist_free(&e->kept);
     plugins_free(&e->plugs);
     fbuf_free(&e->clip);
     fbuf_free(&e->paste);

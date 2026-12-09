@@ -1,8 +1,10 @@
 #ifndef EDITOR_H
 #define EDITOR_H
+#include "analyze.h"
 #include "buffer.h"
 #include "config.h"
 #include "fileio.h"
+#include "imports.h"
 #include "plugin.h"
 #include "project.h"
 #include "term.h"
@@ -51,6 +53,7 @@ struct editor {
     const struct lang *lang;
     unsigned char *hroles;
     int hrcap;
+    struct strlist kept;
     int mdrag;
 };
 

@@ -35,6 +35,67 @@ static int format_doc(struct editor *e, char *err, int errsize)
     return r;
 }
 
+static void remove_unused(struct doc *d, const struct unused *u)
+{
+    int kc = 0, ka = 0;
+    imports_remove(d->buf, u);
+    for(int i = 0; i < u->n; i++) {
+        kc += u->rows[i] < d->cur.row;
+        ka += u->rows[i] < d->anchor.row;
+    }
+    d->cur.row -= kc;
+    d->anchor.row -= ka;
+    d->sel = 0;
+}
+
+static int confirm_unused(struct editor *e, struct unused *u)
+{
+    struct doc *d = doc(e);
+    struct fbuf q = {NULL, 0, 0};
+    char key[4700];
+    int n = 0, yes;
+    for(int i = 0; i < u->n; i++) {
+        snprintf(key, sizeof(key), "%s\t%s", d->path, u->names.a[i]);
+        if(strlist_find(&e->kept, key, strlen(key)) >= 0) {
+            free(u->names.a[i]);
+            continue;
+        }
+        u->rows[n] = u->rows[i];
+        u->names.a[n++] = u->names.a[i];
+    }
+    u->n = u->names.n = n;
+    if(n == 0)
+        return 0;
+    fbuf_puts(&q, "These includes look unused, remove them? (y/n)");
+    for(int i = 0; i < n; i++) {
+        fbuf_puts(&q, " ");
+        fbuf_puts(&q, u->names.a[i]);
+    }
+    d->hvalid = 0;
+    yes = confirm(e, prompt_cstr(&q));
+    for(int i = 0; i < n && !yes; i++) {
+        snprintf(key, sizeof(key), "%s\t%s", d->path, u->names.a[i]);
+        strlist_add(&e->kept, key, strlen(key), 0);
+    }
+    fbuf_free(&q);
+    return yes;
+}
+
+static int organize_imports(struct editor *e, const struct lang *l)
+{
+    struct doc *d = doc(e);
+    struct unused u = {NULL, 0, 0, 0, {NULL, 0, 0}};
+    int n = strlen(d->path), c = is_lang(l, "c");
+    if(c && n > 2 && strcmp(d->path + n - 2, ".h") == 0)
+        return 0;
+    imports_unused(e->proj, l, d->buf, &u);
+    n = u.n > 0 && (!c || confirm_unused(e, &u)) ? u.n : 0;
+    if(n > 0)
+        remove_unused(d, &u);
+    unused_free(&u);
+    return n;
+}
+
 static void note_put(char *note, int size, const char *s)
 {
     int n = strlen(note);
@@ -51,6 +112,14 @@ static void save_actions(struct editor *e, char *note, int size)
     if(l == NULL || buffer_readonly(d->buf))
         return;
     buffer_group_begin(d->buf);
+    project_invalidate(e->proj);
+    if(config_on_save(&e->cfg, l, "organize_imports")) {
+        int n = organize_imports(e, l);
+        ran = 1;
+        snprintf(part, sizeof(part), "-%d unused import(s)", n);
+        if(n > 0)
+            note_put(note, size, part);
+    }
     if(config_on_save(&e->cfg, l, "format")) {
         char fe[200];
         int r = format_doc(e, fe, sizeof(fe));
