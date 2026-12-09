@@ -3,12 +3,9 @@
 
 #include "config.h"
 #include "util.h"
+#include "plugin.h"
 
-struct fmtopts {
-    const struct lang *lang;
-    int tab_width, use_spaces;
-};
-
-int format_text(const char *text, int len, const struct fmtopts *o, struct fbuf *out);
+int format_text(const struct plugins *ps, const char *text, int len, const struct fmtopts *o,
+                struct fbuf *out, char *err, int errsize);
 
 #endif

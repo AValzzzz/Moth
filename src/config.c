@@ -46,9 +46,10 @@ static const char default_config[] =
     "backup_on_save = false               # keep the previous version as file~\n"
     "binary_readonly = true               # a file with a 0 byte opens read-only\n"
     "\n"
-    "# Formatting\n"
+    "# Formatting and plugins\n"
     "format_on_save = false               # format the file with the formatter of its language when saving\n"
     "on_save =                            # code actions when saving: format\n"
+    "disabled_plugins =                   # names of installed plugins to ignore, separated by spaces\n"
     "\n"
     "# Project tree and search\n"
     "tree_width = 28                      # 8-80\n"
@@ -98,7 +99,7 @@ static const char default_config[] =
     "# comment: line comment token. block_start, block_end: block comment tokens.\n"
     "# keywords, types: words separated by spaces. string_double, string_single: \"...\" and '...' are strings.\n"
     "# preproc: a line starting with # is a directive (C).\n"
-    "# format_on_save: overrides the global one. builtin_format: use the\n"
+    "# format_on_save: overrides the global one. builtin_format: when no plugin formats this language, use the\n"
     "# built-in re-indenter (indentation, trailing blanks, final newline). case_indent: indent case labels.\n"
     "[language.c]\n"
     "extensions = c h\n"
@@ -338,6 +339,7 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"binary_readonly", T_BOOL, &c->binary_readonly, 0, 0, NULL},
         {"format_on_save", T_BOOL, &c->format_on_save, 0, 0, NULL},
         {"on_save", T_STR, &c->on_save, 0, 0, NULL},
+        {"disabled_plugins", T_STR, &c->disabled, 0, 0, NULL},
         {"tree_width", T_INT, &c->tree_width, 8, 80, NULL},
         {"show_hidden", T_BOOL, &c->show_hidden, 0, 0, NULL},
         {"ignore", T_STR, &c->ignore, 0, 0, NULL},

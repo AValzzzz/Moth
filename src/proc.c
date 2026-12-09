@@ -75,6 +75,12 @@ int proc_init(void)
     return fs_mkdir(tmpdir);
 }
 
+int proc_tmp_path(const char *name, char *buf, int size)
+{
+    int n = snprintf(buf, size, "%s/%s", tmpdir, name);
+    return tmpdir[0] == 0 || n < 0 || n >= size ? -1 : 0;
+}
+
 void proc_cleanup(void)
 {
     if(tmpdir[0] != 0) {

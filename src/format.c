@@ -120,10 +120,15 @@ static void format_builtin(const struct lang *l, const char *text, int len, int 
         fbuf_put(out, "\n", 1);
 }
 
-int format_text(const char *text, int len, const struct fmtopts *o, struct fbuf *out)
+int format_text(const struct plugins *ps, const char *text, int len, const struct fmtopts *o,
+                struct fbuf *out, char *err, int errsize)
 {
+    const struct plugin *p = o->lang != NULL ? plugin_for(ps, o->lang->name) : NULL;
+    int r = p != NULL ? plugin_format(p, text, len, o, out, err, errsize) : -2;
+    if(r != -2)
+        return r;
     if(o->lang == NULL || !o->lang->builtin_format)
-        return 1;
+        return p != NULL ? -1 : 1;
     format_builtin(o->lang, text, len, o->tab_width, o->use_spaces, out);
     return 0;
 }

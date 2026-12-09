@@ -3,6 +3,7 @@
 #include "buffer.h"
 #include "config.h"
 #include "fileio.h"
+#include "plugin.h"
 #include "project.h"
 #include "term.h"
 
@@ -46,6 +47,7 @@ struct editor {
     int nvis, tcap, tsel, tscroll;
     struct config cfg;
     struct fileopts fo;
+    struct plugins plugs;
     const struct lang *lang;
     unsigned char *hroles;
     int hrcap;

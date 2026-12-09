@@ -6,21 +6,22 @@
 #include "tree.h"
 #include "widgets.h"
 
-static int format_doc(struct editor *e)
+static int format_doc(struct editor *e, char *err, int errsize)
 {
     struct doc *d = doc(e);
     const struct lang *l = config_lang(&e->cfg, d->path);
     struct fbuf in = {NULL, 0, 0}, out = {NULL, 0, 0};
     struct pos keep = d->cur, a = {0, 0}, z = {buffer_nlines(d->buf) - 1, 0};
     int r = 0;
+    err[0] = 0;
     if(l == NULL)
         return 1;
     buffer_line(d->buf, z.row, &z.col);
     if(!buffer_readonly(d->buf))
         buffer_text(d->buf, a, z, &in);
     if(in.len > 0) {
-        struct fmtopts o = {l, config_tab_width(&e->cfg, l), config_use_spaces(&e->cfg, l)};
-        r = format_text(in.data, in.len, &o, &out);
+        struct fmtopts o = {d->path, l, config_tab_width(&e->cfg, l), config_use_spaces(&e->cfg, l), buffer_eol(d->buf)};
+        r = format_text(&e->plugs, in.data, in.len, &o, &out, err, errsize);
         if(r == 0 && !(out.len == in.len && same(out.data, in.data, in.len))) {
             buffer_replace_all(d->buf, out.data, out.len);
             d->sel = 0;
@@ -44,16 +45,19 @@ static void save_actions(struct editor *e, char *note, int size)
 {
     struct doc *d = doc(e);
     const struct lang *l = config_lang(&e->cfg, d->path);
+    char part[300];
     int ran = 0;
     note[0] = 0;
     if(l == NULL || buffer_readonly(d->buf))
         return;
     buffer_group_begin(d->buf);
     if(config_on_save(&e->cfg, l, "format")) {
-        int r = format_doc(e);
+        char fe[200];
+        int r = format_doc(e, fe, sizeof(fe));
         ran = 1;
+        snprintf(part, sizeof(part), "not formatted: %s", fe);
         if(r != 0)
-            note_put(note, size, r == 2 ? "formatted" : "no formatter for this file");
+            note_put(note, size, r == 2 ? "formatted" : r == 1 ? "no formatter for this file" : part);
     }
     buffer_group_end(d->buf);
     d->sel = 0;
@@ -88,14 +92,15 @@ static void do_save(struct editor *e)
 
 int code_action(struct editor *e, int act)
 {
+    char fe[200];
     int r;
     switch(act) {
     case ACT_SAVE:
         do_save(e);
         return 2;
     case ACT_FORMAT:
-        r = format_doc(e);
-        editor_msg(e, r == 1 ? "no formatter for this file" : r == 2 ? "Formatted" : "Already formatted");
+        r = format_doc(e, fe, sizeof(fe));
+        editor_msg(e, r == 1 ? "no formatter for this file" : r < 0 ? fe : r == 2 ? "Formatted" : "Already formatted");
         return 2;
     }
     return 0;

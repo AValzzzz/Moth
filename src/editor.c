@@ -101,6 +101,7 @@ static void load_config(struct editor *e)
         keys_bind(&c.keys, 'q', MOD_CTRL, ACT_QUIT);
     config_free(&e->cfg);
     e->cfg = c;
+    plugins_load(&e->plugs, c.disabled);
     e->show_help = c.help_bar;
     e->fo.default_eol = c.default_eol;
     e->fo.mixed = c.mixed;
@@ -269,6 +270,7 @@ void editor_destroy(struct editor *e)
         doc_free(&e->docs[i]);
     free(e->docs);
     free(e->hroles);
+    plugins_free(&e->plugs);
     fbuf_free(&e->clip);
     fbuf_free(&e->paste);
     fbuf_free(&e->pat);
