@@ -53,6 +53,7 @@ struct editor {
     const struct lang *lang;
     unsigned char *hroles;
     int hrcap;
+    struct strlist choices;
     struct strlist kept;
     int mdrag;
 };

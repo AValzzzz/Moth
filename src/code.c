@@ -35,6 +35,24 @@ static int format_doc(struct editor *e, char *err, int errsize)
     return r;
 }
 
+static const char *remembered(void *ctx, const char *sym)
+{
+    struct editor *e = ctx;
+    int n = strlen(sym);
+    for(int i = e->choices.n - 1; i >= 0; i--) {
+        const char *c = e->choices.a[i];
+        if(same(c, sym, n) && c[n] == '\t')
+            return c + n + 1;
+    }
+    return NULL;
+}
+
+static void shift_after(struct doc *d, int row, int delta)
+{
+    d->cur.row += row <= d->cur.row ? delta : 0;
+    d->anchor.row += row <= d->anchor.row ? delta : 0;
+}
+
 static void remove_unused(struct doc *d, const struct unused *u)
 {
     int kc = 0, ka = 0;
@@ -46,6 +64,36 @@ static void remove_unused(struct doc *d, const struct unused *u)
     d->cur.row -= kc;
     d->anchor.row -= ka;
     d->sel = 0;
+}
+
+static const char *pick_module(void *ctx, const char *name, const struct strlist *cand)
+{
+    struct editor *e = ctx;
+    const char *mem = remembered(e, name);
+    char s[800];
+    int i = mem != NULL ? strlist_find(cand, mem, strlen(mem)) : -1;
+    if(i >= 0)
+        return cand->a[i];
+    snprintf(s, sizeof(s), "Import %s", name);
+    i = picker(e, s, "import", cand->a, cand->n);
+    if(i < 0)
+        return NULL;
+    snprintf(s, sizeof(s), "%s\t%s", name, cand->a[i]);
+    strlist_add(&e->choices, s, strlen(s), 0);
+    return cand->a[i];
+}
+
+static int add_imports(struct editor *e, const struct lang *l)
+{
+    struct doc *d = doc(e);
+    struct strlist added = {NULL, 0, 0};
+    int first = -1, before = buffer_nlines(d->buf), n;
+    imports_add_missing(e->proj, l, d->path, d->buf, pick_module, e, &added, &first);
+    if(first >= 0)
+        shift_after(d, first, buffer_nlines(d->buf) - before);
+    n = added.n;
+    strlist_free(&added);
+    return n;
 }
 
 static int confirm_unused(struct editor *e, struct unused *u)
@@ -107,15 +155,22 @@ static void save_actions(struct editor *e, char *note, int size)
     struct doc *d = doc(e);
     const struct lang *l = config_lang(&e->cfg, d->path);
     char part[300];
-    int ran = 0;
+    int n, ran = 0;
     note[0] = 0;
     if(l == NULL || buffer_readonly(d->buf))
         return;
     buffer_group_begin(d->buf);
     project_invalidate(e->proj);
-    if(config_on_save(&e->cfg, l, "organize_imports")) {
-        int n = organize_imports(e, l);
+    if(config_on_save(&e->cfg, l, "add_imports")) {
         ran = 1;
+        n = add_imports(e, l);
+        snprintf(part, sizeof(part), "+%d import(s)", n);
+        if(n > 0)
+            note_put(note, size, part);
+    }
+    if(config_on_save(&e->cfg, l, "organize_imports")) {
+        ran = 1;
+        n = organize_imports(e, l);
         snprintf(part, sizeof(part), "-%d unused import(s)", n);
         if(n > 0)
             note_put(note, size, part);
