@@ -43,7 +43,7 @@ static void apply_lang(struct editor *e)
     int id = l != NULL ? l - e->cfg.langs : -1;
     if(id != d->hlang) {
         d->hlang = id;
-        d->hvalid = 0;
+        d->hvalid = d->avalid = 0;
     }
     e->lang = l;
     e->tab_width = config_tab_width(&e->cfg, l);
@@ -169,12 +169,21 @@ static void find_brackets(struct editor *e, struct doc *d)
     }
 }
 
+static int unused_at(const struct doc *d, int di, int row, int i)
+{
+    for(int k = di; d->avalid && k < d->dg.n && d->dg.a[k].row == row; k++) {
+        if(i >= d->dg.a[k].col && i < d->dg.a[k].col + d->dg.a[k].len)
+            return 1;
+    }
+    return 0;
+}
+
 static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
 {
     struct pos a, z;
-    int len, sc = 0, right = d->left + e->textw;
+    int len, sc = 0, di = d->avalid ? diags_row(&d->dg, row) : 0, right = d->left + e->textw;
     int sel = sel_range(d, &a, &z), line = row == d->cur.row && !sel && e->cfg.current_line ? COL_CURLINE : -1;
-    int syn = -1, over = -1, trail;
+    int syn = -1, over = -1, un = 0, trail;
     const char *s = buffer_line(d->buf, row, &len);
     const unsigned char *roles = row_roles(e, d, row, s, len);
     for(trail = len; trail > 0 && is_blank(s[trail - 1]); trail--)
@@ -190,18 +199,22 @@ static void draw_line(struct editor *e, struct fbuf *f, struct doc *d, int row)
     put_style(e, f, COL_TEXT, line, -1);
     for(int i = 0; i < len && sc < right; i = next_cp(s, len, i)) {
         int w = s[i] == '\t' ? e->tab_width - sc % e->tab_width : 1;
-        int from = sc < d->left ? d->left : sc, to = sc + w > right ? right : sc + w, nsyn, nover;
+        int from = sc < d->left ? d->left : sc, to = sc + w > right ? right : sc + w, nsyn, nover, nun;
         sc += w;
         if(to <= from)
             continue;
         nsyn = i >= trail ? COL_TRAILING : roles != NULL && roles[i] != HL_NONE ? COL_KEYWORD + roles[i] - 1 : -1;
         nover = over_at(e, d, row, s, len, i);
-        if(nsyn != syn || nover != over) {
+        nun = unused_at(d, di, row, i);
+        if(nsyn != syn || nover != over || nun != un) {
             put_style(e, f, COL_TEXT, line, nsyn);
             if(nover >= 0)
                 term_sgr(f, e->cfg.colors[nover]);
+            if(nun)
+                term_sgr(f, e->cfg.colors[COL_UNUSED]);
             syn = nsyn;
             over = nover;
+            un = nun;
         }
         if(i >= trail) {
             for(int k = from; k < to; k++)

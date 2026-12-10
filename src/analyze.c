@@ -1,6 +1,14 @@
+#include <stdio.h>
 #include <string.h>
 #include "analyze.h"
 #include "highlight.h"
+
+enum { DK_NONE, DK_SFUNC, DK_SVAR, DK_PMETHOD, DK_PFIELD, DK_LOCAL, NDK };
+
+static const char *kind_text[NDK] = {
+    "", "unused static function", "unused static variable", "unused private method",
+    "unused private field", "unused local variable"
+};
 
 struct tstate {
     int comment, macro, depth, paren, body, pend_enum;
@@ -53,6 +61,7 @@ static void add_tok(struct toks *t, const struct tstate *st, const char *s, int 
     a->paren = st->paren;
     a->body = st->body > 0;
     a->enumc = st->depth > 0 && st->depth <= 64 && (st->kind[st->depth - 1] & 2);
+    a->decl = DK_NONE;
     a->next = k < len ? s[k] : 0;
 }
 
@@ -190,4 +199,120 @@ int toks_count(const struct toks *t, const char *s, int n)
     while(lo + c < t->n && cmp_name(&t->a[lo + c], s, n) == 0)
         c++;
     return c;
+}
+
+void diags_free(struct diags *d)
+{
+    free(d->a);
+    memset(d, 0, sizeof(struct diags));
+}
+
+int diags_row(const struct diags *d, int row)
+{
+    int lo = 0, hi = d->n;
+    while(lo < hi) {
+        int mid = (lo + hi) / 2;
+        if(d->a[mid].row < row)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+const struct diag *diags_at(const struct diags *d, int row, int col)
+{
+    for(int i = diags_row(d, row); i < d->n && d->a[i].row == row; i++) {
+        if(col >= d->a[i].col && col <= d->a[i].col + d->a[i].len)
+            return &d->a[i];
+    }
+    return NULL;
+}
+
+static void add_diag(struct diags *d, int row, int col, const char *name, int len, const char *what)
+{
+    struct diag *g;
+    d->a = grow(d->a, &d->cap, d->n + 1, sizeof(struct diag));
+    g = &d->a[d->n++];
+    g->row = row;
+    g->col = col;
+    g->len = len;
+    snprintf(g->msg, sizeof(g->msg), "%s %.*s", what, len, name);
+}
+
+static int by_pos(const void *a, const void *b)
+{
+    const struct diag *x = a, *y = b;
+    return x->row != y->row ? x->row - y->row : x->col - y->col;
+}
+
+static void mark_line(struct tok *a, const struct lang *l, int java, int i, int j)
+{
+    if(!java) {
+        for(int k = i + 1; k < j && a[i].depth == 0 && a[i].paren == 0 && tok_is(&a[i], "static", 6); k++) {
+            if(has_char("(=;[,", a[k].next)) {
+                a[k].decl = a[k].next == '(' ? DK_SFUNC : DK_SVAR;
+                return;
+            }
+        }
+        return;
+    }
+    for(int k = i; k < j; k++) {
+        if(!tok_is(&a[k], "private", 7) || a[k].depth == 0 || a[k].body)
+            continue;
+        for(int m = k + 1; m < j && !tok_in(&a[m], "class interface enum record"); m++) {
+            if(has_char("(=;", a[m].next)) {
+                a[m].decl = a[m].next == '(' ? DK_PMETHOD : DK_PFIELD;
+                break;
+            }
+        }
+        return;
+    }
+    for(int k = i + 1; k < j; k++) {
+        const struct tok *p = &a[k - 1];
+        if(a[k].body && (a[k].next == '=' || a[k].next == ';') && p->next == a[k].s[0]
+           && (!in_list(l->keywords, p->s, p->len) || tok_is(p, "var", 3)) && !tok_is(p, "yield", 5))
+            a[k].decl = DK_LOCAL;
+    }
+}
+
+static void report(const struct toks *t, const char *ignore, struct diags *out)
+{
+    for(int i = 0, j; i < t->n; i = j) {
+        int dc = 0;
+        for(j = i; j < t->n && tok_is(&t->a[j], t->a[i].s, t->a[i].len); j++)
+            dc += t->a[j].decl != DK_NONE;
+        for(int k = i; dc == j - i && k < j && !in_list(ignore, t->a[i].s, t->a[i].len); k++)
+            add_diag(out, t->a[k].row, t->a[k].col, t->a[k].s, t->a[k].len, kind_text[t->a[k].decl]);
+    }
+}
+
+void analyze_buffer(const struct lang *l, const struct buffer *b, const char *ignore, struct diags *out)
+{
+    struct toks t = {NULL, 0, 0};
+    int java = is_lang(l, "java");
+    out->n = 0;
+    if(!java && !is_lang(l, "c"))
+        return;
+    toks_buffer(&t, l, b);
+    for(int i = 0, j; i < t.n; i = j) {
+        for(j = i; j < t.n && t.a[j].row == t.a[i].row; j++)
+            ;
+        mark_line(t.a, l, java, i, j);
+    }
+    toks_sort(&t);
+    report(&t, ignore, out);
+    for(int r = 0; java && r < buffer_nlines(b); r++) {
+        int len, i, j, k, stat;
+        const char *s = buffer_line(b, r, &len);
+        if(!java_line(s, len, "import", &i, &j, &stat) || stat || s[j - 1] == '*')
+            continue;
+        for(k = j; k > i && s[k - 1] != '.'; k--)
+            ;
+        if(toks_count(&t, s + k, j - k) == 0)
+            add_diag(out, r, k, s + k, j - k, "unused import");
+    }
+    toks_free(&t);
+    if(out->n > 1)
+        qsort(out->a, out->n, sizeof(struct diag), by_pos);
 }

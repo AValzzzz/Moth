@@ -6,6 +6,8 @@
 #include "tree.h"
 #include "widgets.h"
 
+enum { IDLE_TICKS = 5 };
+
 char *abs_path(const char *path)
 {
     char cwd[4096];
@@ -116,7 +118,7 @@ static void load_config(struct editor *e)
         snprintf(e->msg, sizeof(e->msg), "config: %s", c.err);
     for(int i = 0; i < e->ndocs; i++) {
         buffer_set_limit(e->docs[i].buf, c.undo_limit);
-        e->docs[i].hvalid = 0;
+        e->docs[i].hvalid = e->docs[i].avalid = 0;
     }
 }
 
@@ -132,6 +134,7 @@ static void doc_free(struct doc *d)
     buffer_destroy(d->buf);
     free(d->path);
     free(d->hstate);
+    diags_free(&d->dg);
 }
 
 void close_doc(struct editor *e, int idx)
@@ -229,6 +232,7 @@ static void handle_key(struct editor *e, struct key k)
     struct doc *d;
     int act = keys_lookup(&e->cfg.keys, k.code, k.mods), r = 0;
     int prev = e->active, row = top_row(doc(e)), tree = e->focus == FOCUS_TREE;
+    int move = (k.code >= KEY_UP && k.code <= KEY_PGDN) || k.code == KEY_ESC;
     e->dirty = 1;
     if(k.code == KEY_MOUSE) {
         do_mouse(e, k);
@@ -244,12 +248,14 @@ static void handle_key(struct editor *e, struct key k)
         return;
     d = &e->docs[prev < e->ndocs ? prev : e->active];
     if(r == 2) {
-        d->hvalid = 0;
+        d->hvalid = d->avalid = 0;
     } else if(act == ACT_NONE && !tree) {
         if(top_row(d) < row)
             row = top_row(d);
         if(d->hvalid > row + 1)
             d->hvalid = row + 1;
+        if(!move)
+            d->avalid = 0;
     }
     doc_clamp(doc(e));
     if(act != ACT_NONE || (k.code != KEY_UP && k.code != KEY_DOWN && k.code != KEY_PGUP && k.code != KEY_PGDN))
@@ -327,6 +333,7 @@ void editor_open(struct editor *e, const char *path, int line)
 
 void editor_run(struct editor *e)
 {
+    int idle = 0;
     if(e->ndocs == 0)
         editor_open(e, NULL, 0);
     tree_init(e);
@@ -339,8 +346,12 @@ void editor_run(struct editor *e)
         struct key k;
         editor_refresh(e);
         k = term_read_key(&e->paste);
-        if(k.code == KEY_NONE)
+        if(k.code == KEY_NONE) {
+            if(++idle == IDLE_TICKS && !doc(e)->avalid)
+                analyze_doc(e);
             continue;
+        }
+        idle = 0;
         e->msg[0] = 0;
         handle_key(e, k);
     }

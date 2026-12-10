@@ -20,6 +20,8 @@ struct doc {
     int top, left;
     int *hstate;
     int hvalid, hcap, hlang;
+    struct diags dg;
+    int avalid;
 };
 
 struct tvis {
@@ -97,5 +99,6 @@ char *choose_save_path(struct editor *e);
 int name_taken(const struct editor *e, const char *path);
 int find_action(struct editor *e, int act);
 
+void analyze_doc(struct editor *e);
 int code_action(struct editor *e, int act);
 #endif

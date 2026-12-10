@@ -24,15 +24,17 @@ static const char default_config[] =
     "show_trailing = true          # mark the blanks at the end of the lines (not on the line being edited)\n"
     "system_clipboard = true       # copy and cut also set the system clipboard (OSC 52, needs terminal support)\n"
     "syntax_highlighting = true    # colors from [colors] and the language sections\n"
+    "underline_unused = true       # underline unused imports and unused static/private names (C and Java)\n"
+    "unused_ignore = main          # names never reported as unused, separated by spaces\n"
     "undo_limit = 10000            # undo steps kept per buffer\n"
     "\n"
     "# Interface\n"
     "icons = true                  # file icons: the terminal must use a Nerd Font (https://www.nerdfonts.com)\n"
     "show_help_bar = false         # two lines of shortcuts at the bottom (hidden when the window is very small)\n"
-    "# status bar items: file language indent eol position lines help\n"
+    "# status bar items: file language indent eol position lines unused help\n"
     "# in a narrow window the first items of status_right disappear first\n"
     "status_left = file\n"
-    "status_right = help language indent eol position\n"
+    "status_right = help unused language indent eol position\n"
     "\n"
     "# Search defaults\n"
     "search_ignore_case = true\n"
@@ -193,7 +195,7 @@ static const char default_config[] =
 
 enum { T_INT, T_BOOL, T_STR, T_CHOICE, T_LIST, T_COLOR };
 
-static const char status_items[] = "file language indent eol position lines help";
+static const char status_items[] = "file language indent eol position lines unused help";
 enum { SEC_GLOBAL, SEC_KEYS, SEC_COLORS, SEC_LANG, SEC_UNKNOWN };
 
 struct opt {
@@ -329,6 +331,8 @@ static int set_global(struct config *c, const char *k, const char *v)
         {"status_right", T_LIST, &c->status_right, 0, 0, status_items},
         {"undo_limit", T_INT, &c->undo_limit, 1, 1000000, NULL},
         {"syntax_highlighting", T_BOOL, &c->highlight, 0, 0, NULL},
+        {"underline_unused", T_BOOL, &c->diagnostics, 0, 0, NULL},
+        {"unused_ignore", T_STR, &c->unused_ignore, 0, 0, NULL},
         {"search_ignore_case", T_BOOL, &c->search_icase, 0, 0, NULL},
         {"search_whole_word", T_BOOL, &c->search_word, 0, 0, NULL},
         {"default_eol", T_CHOICE, &c->default_eol, 0, 0, "lf|crlf"},

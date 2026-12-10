@@ -108,6 +108,9 @@ static int make_seg(struct editor *e, const char *s, int n, struct seg *g)
         g->color = COL_TEXT;
     } else if(in_list("lines", s, n)) {
         snprintf(g->text, size, "%d lines", buffer_nlines(d->buf));
+    } else if(in_list("unused", s, n) && d->avalid && d->dg.n > 0) {
+        snprintf(g->text, size, "%d unused", d->dg.n);
+        g->color = COL_WARNING;
     } else if(in_list("help", s, n) && keys_text(&e->cfg.keys, ACT_PALETTE, key, sizeof(key))) {
         snprintf(g->text, size, "%s Commands", key);
         g->color = COL_DIM;
@@ -166,10 +169,13 @@ void draw_status(struct editor *e, struct fbuf *f)
 
 int draw_message(struct editor *e, struct fbuf *f)
 {
+    const struct doc *d = doc(e);
     const char *msg = e->msg, *hint = e->prompting ? e->hint : "";
     int width = e->cols - 1, skip = 0, w, len, hw;
     if(msg[0] == 0 && e->focus == FOCUS_TREE)
         hint = "Enter open   ←/→ fold/unfold   h hidden files   Esc close";
+    else if(msg[0] == 0 && !e->prompting && d->avalid && diags_at(&d->dg, d->cur.row, d->cur.col) != NULL)
+        msg = diags_at(&d->dg, d->cur.row, d->cur.col)->msg;
     len = strlen(msg);
     w = put_fit(f, " ", 1, width);
     for(int k = e->prompting ? text_width(msg, len) - (width - w) : 0; k > 0; k--)

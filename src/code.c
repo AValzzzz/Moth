@@ -6,6 +6,19 @@
 #include "tree.h"
 #include "widgets.h"
 
+void analyze_doc(struct editor *e)
+{
+    struct doc *d = doc(e);
+    int n = d->path != NULL ? strlen(d->path) : 0;
+    d->avalid = 0;
+    d->dg.n = 0;
+    if(!e->cfg.diagnostics || e->lang == NULL || (n >= 2 && strcmp(d->path + n - 2, ".h") == 0))
+        return;
+    analyze_buffer(e->lang, d->buf, e->cfg.unused_ignore, &d->dg);
+    d->avalid = 1;
+    e->dirty = 1;
+}
+
 static int format_doc(struct editor *e, char *err, int errsize)
 {
     struct doc *d = doc(e);
@@ -119,7 +132,7 @@ static int confirm_unused(struct editor *e, struct unused *u)
         fbuf_puts(&q, " ");
         fbuf_puts(&q, u->names.a[i]);
     }
-    d->hvalid = 0;
+    d->hvalid = d->avalid = 0;
     yes = confirm(e, prompt_cstr(&q));
     for(int i = 0; i < n && !yes; i++) {
         snprintf(key, sizeof(key), "%s\t%s", d->path, u->names.a[i]);
