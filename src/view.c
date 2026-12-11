@@ -346,6 +346,8 @@ void do_mouse(struct editor *e, struct key k)
             close_doc(e, idx);
         else if(idx >= 0 && m.btn == 0)
             e->active = idx;
+    } else if(m.btn == 2 && m.y <= e->texth && e->tw > 0 && m.x < e->tw) {
+        tree_new_file(e, m.y - 1);
     } else if(m.btn == 0 && m.y <= e->texth && e->tw > 0 && m.x < e->tw) {
         tree_click(e, m.y - 1);
     } else if(m.btn == 0 && m.y <= e->texth) {

@@ -173,7 +173,7 @@ int draw_message(struct editor *e, struct fbuf *f)
     const char *msg = e->msg, *hint = e->prompting ? e->hint : "";
     int width = e->cols - 1, skip = 0, w, len, hw;
     if(msg[0] == 0 && e->focus == FOCUS_TREE)
-        hint = "Enter open   ←/→ fold/unfold   h hidden files   Esc close";
+        hint = "Enter open   ←/→ fold/unfold   h hidden files   right click: new file   Esc close";
     else if(msg[0] == 0 && !e->prompting && d->avalid && diags_at(&d->dg, d->cur.row, d->cur.col) != NULL)
         msg = diags_at(&d->dg, d->cur.row, d->cur.col)->msg;
     len = strlen(msg);

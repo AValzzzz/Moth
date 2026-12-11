@@ -1,4 +1,8 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include "draw.h"
 #include "tree.h"
 #include "widgets.h"
@@ -34,13 +38,49 @@ void tree_init(struct editor *e)
     rebuild(e);
 }
 
+static void list_open(const struct node *n, struct strlist *open)
+{
+    if(n->is_dir && n->expanded)
+        strlist_add(open, n->path, strlen(n->path), 0);
+    for(int i = 0; n->expanded && i < n->nchildren; i++)
+        list_open(n->children[i], open);
+}
+
+static void reopen(struct editor *e, struct node *n, const struct strlist *open)
+{
+    for(int i = 0; i < n->nchildren; i++) {
+        struct node *c = n->children[i];
+        for(int k = 0; c->is_dir && !c->expanded && k < open->n; k++) {
+            if(strcmp(open->a[k], c->path) == 0)
+                expand(e, c);
+        }
+        reopen(e, c, open);
+    }
+}
+
+static void select_path(struct editor *e, const char *path)
+{
+    for(int i = 0; i < e->nvis; i++) {
+        if(strcmp(e->vis[i].n->path, path) == 0)
+            e->tsel = i;
+    }
+    rebuild(e);
+}
+
 void tree_reload(struct editor *e)
 {
+    struct strlist open = {NULL, 0, 0};
+    char *sel = e->tsel < e->nvis ? str_dup(e->vis[e->tsel].n->path) : NULL;
+    list_open(e->proj->tree, &open);
     project_invalidate(e->proj);
     if(node_load(e->proj, e->proj->tree) < 0)
         editor_msg(e, "cannot read directory");
-    e->tsel = 0;
+    reopen(e, e->proj->tree, &open);
     rebuild(e);
+    if(sel != NULL)
+        select_path(e, sel);
+    free(sel);
+    strlist_free(&open);
 }
 
 static void activate(struct editor *e, struct tvis *v, int collapse)
@@ -112,6 +152,45 @@ void tree_click(struct editor *e, int r)
     e->focus = FOCUS_TREE;
     activate(e, &e->vis[e->tsel], 1);
     rebuild(e);
+}
+
+static int create_file(const char *path)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    return fd < 0 ? -1 : close(fd);
+}
+
+void tree_new_file(struct editor *e, int r)
+{
+    int idx = e->tscroll + r;
+    struct node *n = r >= 0 && idx < e->nvis ? e->vis[idx].n : e->proj->tree;
+    enum focus old = e->focus;
+    struct fbuf t = {NULL, 0, 0};
+    char label[300], *dir;
+    dir = str_ndup(n->path, n->is_dir ? (int)strlen(n->path) : last_index(n->path, '/'));
+    if(idx < e->nvis)
+        e->tsel = idx;
+    e->focus = FOCUS_TREE;
+    snprintf(label, sizeof(label), "New file in %.250s/: ", base_name(dir));
+    if(!prompt(e, label, &t, NULL, NULL) || t.len == 0) {
+        e->focus = old;
+    } else {
+        char *path = path_join(dir, prompt_cstr(&t));
+        if(create_file(path) < 0) {
+            snprintf(e->msg, sizeof(e->msg), "%s: %s", prompt_cstr(&t), errno == EEXIST ? "already exists" : errtext(errno));
+            e->focus = old;
+        } else {
+            if(n->is_dir)
+                expand(e, n);
+            tree_reload(e);
+            select_path(e, path);
+            editor_open(e, path, 0);
+            e->focus = FOCUS_EDITOR;
+        }
+        free(path);
+    }
+    free(dir);
+    fbuf_free(&t);
 }
 
 void tree_wheel(struct editor *e, int dir)
