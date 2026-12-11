@@ -207,7 +207,7 @@ void draw_help(const struct editor *e, struct fbuf *f, int row)
     } help[] = {
         {ACT_PALETTE, "Commands"}, {ACT_SAVE, "Save"}, {ACT_OPENFILE, "Open"}, {ACT_SEARCH, "Find"},
         {ACT_QUIT, "Quit"}, {ACT_TREE, "Tree"}, {ACT_UNDO, "Undo"}, {ACT_REDO, "Redo"}, {ACT_CLOSE, "Close"},
-        {ACT_NEWFILE, "New"}, {ACT_PSEARCH, "Find in project"}, {ACT_COPY, "Copy"},
+        {ACT_NEWFILE, "New"}, {ACT_SAVE_AS, "Rename"}, {ACT_PSEARCH, "Find in project"}, {ACT_COPY, "Copy"},
         {ACT_CUT, "Cut"}, {ACT_PASTE, "Paste"}, {ACT_OPENPROJ, "Open project"}
     };
     enum { CELL = 18 };

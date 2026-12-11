@@ -61,6 +61,12 @@ int fs_mkdir(const char *path)
     return proc_run(a, NULL, NULL) == 0 ? 0 : -1;
 }
 
+int fs_move(const char *from, const char *to)
+{
+    char *a[] = {"mv", "-n", "--", (char *)from, (char *)to, NULL};
+    return proc_run(a, NULL, NULL) == 0 && !fs_test("-e", from) ? 0 : -1;
+}
+
 int proc_init(void)
 {
     const char *home = getenv("HOME");

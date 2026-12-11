@@ -161,6 +161,7 @@ static const char default_config[] =
     "# or one character, e.g. alt+f, alt+up, ctrl+s. An empty value removes the binding.\n"
     "command_palette = ctrl+p       # every action with its key, type to filter\n"
     "save = ctrl+s\n"
+    "save_as = alt+s                # rename the file\n"
     "quit = ctrl+q\n"
     "search = ctrl+f\n"
     "search_project = alt+f\n"

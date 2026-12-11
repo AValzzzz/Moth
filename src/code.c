@@ -203,17 +203,53 @@ static void save_actions(struct editor *e, char *note, int size)
         note_put(note, size, "nothing to change");
 }
 
-static void do_save(struct editor *e)
+static int rename_doc(struct editor *e, char *why, int size)
 {
     struct doc *d = doc(e);
-    char note[400];
+    struct fbuf t = {NULL, 0, 0};
+    char *to, *dir;
+    int ok = 0;
+    fbuf_puts(&t, rel_path(e, d->path));
+    if(!prompt(e, "Rename to: ", &t, NULL, NULL) || t.len == 0) {
+        fbuf_free(&t);
+        return 0;
+    }
+    to = abs_path(prompt_cstr(&t));
+    dir = str_ndup(to, last_index(to, '/') + 1);
+    if(strcmp(to, d->path) == 0)
+        ok = 1;
+    else if(name_taken(e, to))
+        snprintf(why, size, "%s is already used, name not changed", prompt_cstr(&t));
+    else if(!fs_test("-d", dir))
+        snprintf(why, size, "no such folder, name not changed");
+    else if(fs_test("-e", d->path) && fs_move(d->path, to) < 0)
+        snprintf(why, size, "cannot rename, name not changed");
+    else
+        ok = 1;
+    if(ok) {
+        free(d->path);
+        d->path = to;
+    } else {
+        free(to);
+    }
+    free(dir);
+    fbuf_free(&t);
+    return 1;
+}
+
+static void do_save(struct editor *e, int as)
+{
+    struct doc *d = doc(e);
+    char note[400], why[300] = "";
     const char *rel;
     int named = d->path == NULL;
     if(named)
         d->path = choose_save_path(e);
-    if(d->path == NULL)
+    if(d->path == NULL || (as && !named && !rename_doc(e, why, sizeof(why))))
         return;
     save_actions(e, note, sizeof(note));
+    if(why[0] != 0)
+        snprintf(note, sizeof(note), "%s", why);
     rel = rel_path(e, d->path);
     if(e->cfg.backup && fileio_backup(d->path) < 0) {
         snprintf(e->msg, sizeof(e->msg), "%s: cannot write the backup, not saved", rel);
@@ -222,7 +258,7 @@ static void do_save(struct editor *e)
     } else {
         snprintf(e->msg, sizeof(e->msg), "Saved %s%s%s%s", rel, note[0] ? " (" : "", note, note[0] ? ")" : "");
         project_invalidate(e->proj);
-        if(e->tree_visible && named)
+        if(e->tree_visible && (as || named))
             tree_reload(e);
     }
 }
@@ -233,7 +269,8 @@ int code_action(struct editor *e, int act)
     int r;
     switch(act) {
     case ACT_SAVE:
-        do_save(e);
+    case ACT_SAVE_AS:
+        do_save(e, act == ACT_SAVE_AS);
         return 2;
     case ACT_FORMAT:
         r = format_doc(e, fe, sizeof(fe));
