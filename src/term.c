@@ -8,8 +8,8 @@ static struct termios orig;
 static int raw_on;
 static struct mouse last_mouse;
 
-static const char modes_on[] = "\x1b[?1049h\x1b[?2004h\x1b[?1002h\x1b[?1006h";
-static const char modes_off[] = "\x1b[?1006l\x1b[?1002l\x1b[?2004l\x1b[?1049l\x1b[?25h\x1b[0m";
+static const char modes_on[] = "\x1b[?1049h\x1b[?2004h\x1b[?1002h\x1b[?1006h\x1b[>1u";
+static const char modes_off[] = "\x1b[<u\x1b[?1006l\x1b[?1002l\x1b[?2004l\x1b[?1049l\x1b[?25h\x1b[0m";
 
 int term_enable_raw(void)
 {
@@ -127,6 +127,28 @@ static struct key mouse_key(const int p[3], int down)
 
 struct mouse term_mouse(void) { return last_mouse; }
 
+static struct key coded(int code, int mods)
+{
+    static const char pad[] = "0123456789./*-+";
+    static const int pad_keys[] = {KEY_ENTER, '=', ',', KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_PGUP, KEY_PGDN,
+                                   KEY_HOME, KEY_END, KEY_INSERT, KEY_DELETE};
+    enum { PAD = 57399, PAD_KEYS = PAD + sizeof(pad) - 1, PAD_END = PAD_KEYS + sizeof(pad_keys) / sizeof(int) };
+    struct key k = {KEY_NONE, mods & 7};
+    if(mods & 56)
+        return k;
+    if(code == 27)
+        k.code = KEY_ESC;
+    else if(code == 13 || code == 9 || code == 127)
+        k.code = plain(code).code;
+    else if(code >= PAD && code < PAD_KEYS)
+        k.code = pad[code - PAD];
+    else if(code >= PAD_KEYS && code < PAD_END)
+        k.code = pad_keys[code - PAD_KEYS];
+    else if(code >= 32 && code < KEY_NONE && (code < 0xE000 || code > 0xF8FF))
+        k.code = code;
+    return k;
+}
+
 static struct key csi(struct fbuf *paste)
 {
     struct key k = {KEY_NONE, 0};
@@ -155,6 +177,8 @@ static struct key csi(struct fbuf *paste)
         case 6: k.code = KEY_PGDN; break;
         case 200: return read_paste(paste);
         }
+    } else if(c == 'u') {
+        k = coded(p[0], p[1] > 0 ? p[1] - 1 : 0);
     } else {
         k.code = arrow(c);
     }
