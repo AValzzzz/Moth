@@ -19,6 +19,11 @@ struct lang {
     int format_on_save;
     int builtin_format;
     int case_indent;
+    int nested_comments, multiline_strings;
+    int char_literals;
+    int capital_types;
+    char *raw_start, *raw_end;
+    char *define;
     char *on_save;
 };
 

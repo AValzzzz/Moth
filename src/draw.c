@@ -61,6 +61,7 @@ static const struct {
     {"c", "\xee\x98\x9e", COL_ACCENT},
     {"h", "\xef\x83\xbd", COL_KEYWORD},
     {"java", "\xee\x9c\xb8", COL_NUMBER},
+    {"ml mli", "\xee\x99\xba", COL_NUMBER},
     {"py", "\xee\x9c\xbc", COL_TYPE},
     {"go", "\xee\x98\xa7", COL_ACCENT},
     {"rs", "\xee\x9e\xa8", COL_NUMBER},

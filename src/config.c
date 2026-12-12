@@ -24,7 +24,7 @@ static const char default_config[] =
     "show_trailing = true          # mark the blanks at the end of the lines (not on the line being edited)\n"
     "system_clipboard = true       # copy and cut also set the system clipboard (OSC 52, needs terminal support)\n"
     "syntax_highlighting = true    # colors from [colors] and the language sections\n"
-    "underline_unused = true       # underline unused imports and unused static/private names (C and Java)\n"
+    "underline_unused = true       # underline unused imports and unused static/private names (C, Java, OCaml)\n"
     "unused_ignore = main          # names never reported as unused, separated by spaces\n"
     "undo_limit = 10000            # undo steps kept per buffer\n"
     "\n"
@@ -101,6 +101,9 @@ static const char default_config[] =
     "# comment: line comment token. block_start, block_end: block comment tokens.\n"
     "# keywords, types: words separated by spaces. string_double, string_single: \"...\" and '...' are strings.\n"
     "# preproc: a line starting with # is a directive (C).\n"
+    "# char_literals: 'a' is a character but not 'a alone, names can contain a quote. raw_start, raw_end: strings\n"
+    "# without escapes. multiline_strings, nested_comments: what they say. capital_types: capitalized names are types.\n"
+    "# define: words before the name of a new function.\n"
     "# format_on_save: overrides the global one. builtin_format: when no plugin formats this language, use the\n"
     "# built-in re-indenter (indentation, trailing blanks, final newline). case_indent: indent case labels.\n"
     "[language.c]\n"
@@ -132,6 +135,25 @@ static const char default_config[] =
     "on_save = add_imports organize_imports format\n"
     "keywords = abstract assert break case catch class const continue default do else enum extends final finally for goto if implements import instanceof interface native new package private protected public return static strictfp super switch synchronized this throw throws transient try volatile while var record true false null\n"
     "types = boolean byte char double float int long short void String Object Integer Long Double Boolean Character\n"
+    "\n"
+    "# formatted by a plugin that runs ocamlformat (see the README)\n"
+    "[language.ocaml]\n"
+    "extensions = ml mli\n"
+    "tab_width = 2\n"
+    "use_spaces = true\n"
+    "block_start = (*\n"
+    "block_end = *)\n"
+    "nested_comments = true\n"
+    "string_double = true\n"
+    "multiline_strings = true\n"
+    "raw_start = {|\n"
+    "raw_end = |}\n"
+    "char_literals = true\n"
+    "capital_types = true\n"
+    "define = let rec and method\n"
+    "on_save = format\n"
+    "keywords = and as assert asr begin class constraint do done downto else end exception external false for fun function functor if in include inherit initializer land lazy let lor lsl lsr lxor match method mod module mutable new nonrec object of open or private rec sig struct then to true try type val virtual when while with\n"
+    "types = int float bool char string bytes unit list array option result exn int32 int64 nativeint\n"
     "\n"
     "[language.python]\n"
     "extensions = py\n"
@@ -369,6 +391,13 @@ static int set_lang(struct lang *l, const char *k, const char *v)
         {"types", T_STR, &l->types, 0, 0, NULL},
         {"string_double", T_BOOL, &l->string_double, 0, 0, NULL},
         {"string_single", T_BOOL, &l->string_single, 0, 0, NULL},
+        {"nested_comments", T_BOOL, &l->nested_comments, 0, 0, NULL},
+        {"multiline_strings", T_BOOL, &l->multiline_strings, 0, 0, NULL},
+        {"char_literals", T_BOOL, &l->char_literals, 0, 0, NULL},
+        {"capital_types", T_BOOL, &l->capital_types, 0, 0, NULL},
+        {"raw_start", T_STR, &l->raw_start, 0, 0, NULL},
+        {"raw_end", T_STR, &l->raw_end, 0, 0, NULL},
+        {"define", T_STR, &l->define, 0, 0, NULL},
         {"preproc", T_BOOL, &l->preproc, 0, 0, NULL},
         {"format_on_save", T_BOOL, &l->format_on_save, 0, 0, NULL},
         {"builtin_format", T_BOOL, &l->builtin_format, 0, 0, NULL},
@@ -503,8 +532,9 @@ void config_free(struct config *c)
         free(c->colors[i]);
     for(int i = 0; i < c->nlangs; i++) {
         const struct lang *l = &c->langs[i];
-        char *t[] = {l->name, l->exts, l->comment, l->keywords, l->types, l->block_start, l->block_end, l->on_save};
-        for(int k = 0; k < 8; k++)
+        char *t[] = {l->name, l->exts, l->comment, l->keywords, l->types, l->block_start, l->block_end, l->on_save,
+                     l->raw_start, l->raw_end, l->define};
+        for(int k = 0; k < 11; k++)
             free(t[k]);
     }
     free(c->langs);
