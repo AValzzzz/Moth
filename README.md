@@ -20,7 +20,7 @@ git clone [https://github.com/AValzzzz/oki.git](https://github.com/AValzzzz/oki.
 cd oki
 make
 chmod +x oki
-sudo mv oki /usr/local/bin/
+sudo mv oki /usr/local/bin/ # You can also put it in ~/.local/bin/
 ```
 
 The default colors are inspired by the VSCode theme
