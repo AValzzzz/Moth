@@ -1,6 +1,7 @@
 obj/
-moth
+oki
 dist/
+test*
 
 *.swp
 *~
@@ -11,3 +12,5 @@ dist/
 *.dSYM/
 core
 vgcore.*
+
+*.zst

@@ -20,7 +20,7 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          tar -czf "dist/moth-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" moth README.md LICENSE
+          tar -czf "dist/oki-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" oki README.md LICENSE
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2

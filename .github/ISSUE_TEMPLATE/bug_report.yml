@@ -21,7 +21,7 @@ body:
       label: Steps to reproduce
       description: Exact keys pressed, file used, etc.
       placeholder: |
-        1. Run `./moth file.txt`
+        1. Run `./oki file.txt`
         2. Press ...
         3. See the crash
     validations:
