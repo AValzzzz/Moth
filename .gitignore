@@ -13,4 +13,5 @@ test*
 core
 vgcore.*
 
+pkg/
 *.zst
