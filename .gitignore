@@ -12,3 +12,5 @@ test*
 *.dSYM/
 core
 vgcore.*
+
+*.zst
